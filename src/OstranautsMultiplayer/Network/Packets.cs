@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace OstranautsMultiplayer.Network
 {
@@ -103,6 +104,17 @@ namespace OstranautsMultiplayer.Network
     }
 
     [Serializable]
+    public class ContainedItemData
+    {
+        public string ItemId { get; set; }
+        public string ItemTemplateName { get; set; }
+        public string ItemName { get; set; }
+        public int GridX { get; set; }
+        public int GridY { get; set; }
+        public List<ContainedItemData> ContainedItems { get; set; }
+    }
+
+    [Serializable]
     public class ItemTransferPacket
     {
         public ItemTransferAction Action { get; set; }
@@ -119,6 +131,7 @@ namespace OstranautsMultiplayer.Network
         public float LocalY { get; set; }
         public float LocalZ { get; set; }
         public float RotZ { get; set; }
+        public List<ContainedItemData> ContainedItems { get; set; }
     }
 
     [Serializable]

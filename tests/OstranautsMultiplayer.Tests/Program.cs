@@ -264,6 +264,12 @@ namespace OstranautsMultiplayer.Tests
             var slotsCoUs = typeof(Slots).GetField("coUs", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
             Assert(slotsCoUs != null && slotsCoUs.FieldType == typeof(CondOwner),
                 "Slots.coUs field must exist on Assembly-CSharp Slots type for accurate slot owner resolution");
+
+            var cont = typeof(Container);
+            Assert(cont.GetMethod("GetCOs", new[] { typeof(bool), typeof(CondTrigger) }) != null, "Container.GetCOs missing");
+            Assert(cont.GetMethod("RemoveCO", new[] { typeof(CondOwner), typeof(bool) }) != null, "Container.RemoveCO missing");
+            Assert(cont.GetMethod("Redraw", Type.EmptyTypes) != null, "Container.Redraw missing");
+            Assert(typeof(CondOwner).GetField("pairInventoryXY") != null, "CondOwner.pairInventoryXY missing");
         }
 
         private static void TestConstructionTargets()
@@ -321,7 +327,21 @@ namespace OstranautsMultiplayer.Tests
                     MakeEnv(PacketType.CrewTransformState, new CrewTransformStatePacket { CrewId = "Hao Wu", ShipRegId = "OKLG", LocalX = 3.1f, LocalY = 4.2f, RotZ = 90f, AnimStateId = 2 }),
                     MakeEnv(PacketType.TimeState, new TimeStatePacket { IsPaused = true, TimeScale = 4f }),
                     MakeEnv(PacketType.InteractionOrder, new InteractionOrderPacket { ActorCrewId = "Hao Wu", TargetId = "door-1", InteractionName = "MSPortalOpenStart", IsInsert = true }),
-                    MakeEnv(PacketType.ItemTransfer, new ItemTransferPacket { Action = ItemTransferAction.DropToFloor, ItemId = "crate-1", ItemName = "Smart Crate", TargetOwnerId = "MP_Player2", ShipRegId = "OKLG", LocalX = 4f, LocalY = 5f, RotZ = 90f }),
+                    MakeEnv(PacketType.ItemTransfer, new ItemTransferPacket
+                    {
+                        Action = ItemTransferAction.DropToFloor,
+                        ItemId = "crate-1",
+                        ItemName = "Smart Crate",
+                        TargetOwnerId = "MP_Player2",
+                        ShipRegId = "OKLG",
+                        LocalX = 4f,
+                        LocalY = 5f,
+                        RotZ = 90f,
+                        ContainedItems = new System.Collections.Generic.List<ContainedItemData>
+                        {
+                            new ContainedItemData { ItemId = "wrench-1", ItemTemplateName = "ItmWrench01", ItemName = "Wrench", GridX = 0, GridY = 0 }
+                        }
+                    }),
                     MakeEnv(PacketType.WorkTaskSync, new WorkTaskSyncPacket { IsRemove = false, Duty = "Construct", Interaction = "ACTInstallWall", TaskName = "Install Wall", TargetCoId = "ph-1", TileShipRegId = "OKLG", TileIndex = 42, IsManual = true }),
                     MakeEnv(PacketType.WorldPartSync, new WorldPartSyncPacket { Action = WorldPartAction.SpawnPart, PartId = "wall-1", TemplateName = "ItmWall01", ShipRegId = "OKLG", LocalX = 2f, LocalY = 3f, RotZ = 180f, UpdateTiles = true }),
                     MakeEnv(PacketType.SaveTransferStart, new SaveTransferStartPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024, TotalChunks = 1, SaveInfoJson = "[]" }),

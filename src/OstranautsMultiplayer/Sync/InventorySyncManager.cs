@@ -130,7 +130,8 @@ namespace OstranautsMultiplayer.Sync
                 TargetOwnerId = owner.strID,
                 RootOwnerId = root != null ? root.strID : owner.strID,
                 SlotName = slot.strName,
-                ShipRegId = owner.ship != null ? owner.ship.strRegID : string.Empty
+                ShipRegId = owner.ship != null ? owner.ship.strRegID : string.Empty,
+                ContainedItems = CaptureContainedItems(item)
             };
 
             SendTransfer(pkt, $"Equipou/Pegou {pkt.ItemName} -> {slot.strName}");
@@ -152,7 +153,8 @@ namespace OstranautsMultiplayer.Sync
                 RootOwnerId = root != null ? root.strID : container.CO.strID,
                 GridX = pairXY.x,
                 GridY = pairXY.y,
-                ShipRegId = container.CO.ship != null ? container.CO.ship.strRegID : string.Empty
+                ShipRegId = container.CO.ship != null ? container.CO.ship.strRegID : string.Empty,
+                ContainedItems = CaptureContainedItems(item)
             };
 
             SendTransfer(pkt, $"Guardou {pkt.ItemName} em {container.CO.FriendlyName ?? container.CO.strName}");
@@ -180,7 +182,8 @@ namespace OstranautsMultiplayer.Sync
                 LocalX = pos.x,
                 LocalY = pos.y,
                 LocalZ = pos.z,
-                RotZ = rotZ
+                RotZ = rotZ,
+                ContainedItems = CaptureContainedItems(item)
             };
 
             SendTransfer(pkt, $"Soltou {pkt.ItemName} no chão");
@@ -245,6 +248,7 @@ namespace OstranautsMultiplayer.Sync
             try
             {
                 IsApplyingRemoteTransfer = true;
+                SuppressBroadcast = true;
                 switch (pkt.Action)
                 {
                     case ItemTransferAction.SlotAdd:
@@ -257,6 +261,10 @@ namespace OstranautsMultiplayer.Sync
                         ApplyDropToFloor(item, pkt);
                         break;
                 }
+                if (pkt.ContainedItems != null && item.objContainer != null)
+                {
+                    SyncContainedItems(item, pkt.ContainedItems, pkt.ShipRegId, 0);
+                }
             }
             catch (Exception ex)
             {
@@ -264,8 +272,124 @@ namespace OstranautsMultiplayer.Sync
             }
             finally
             {
+                SuppressBroadcast = false;
                 IsApplyingRemoteTransfer = false;
             }
+        }
+
+        private static List<ContainedItemData> CaptureContainedItems(CondOwner containerCo, int depth = 0)
+        {
+            if (containerCo == null || containerCo.objContainer == null || depth >= 4)
+                return null;
+
+            var list = new List<ContainedItemData>();
+            var children = containerCo.objContainer.GetCOs(true, null);
+            if (children != null)
+            {
+                for (int i = 0; i < children.Count; i++)
+                {
+                    var child = children[i];
+                    if (child == null || string.IsNullOrEmpty(child.strID)) continue;
+                    if (IsIgnoredItemOrContainer(child)) continue;
+
+                    list.Add(new ContainedItemData
+                    {
+                        ItemId = child.strID,
+                        ItemTemplateName = !string.IsNullOrEmpty(child.strCODef) ? child.strCODef : child.strName,
+                        ItemName = child.FriendlyName ?? child.strName,
+                        GridX = child.pairInventoryXY.x,
+                        GridY = child.pairInventoryXY.y,
+                        ContainedItems = CaptureContainedItems(child, depth + 1)
+                    });
+                }
+            }
+            return list;
+        }
+
+        private static void SyncContainedItems(CondOwner containerCo, List<ContainedItemData> expectedItems, string shipRegId, int depth)
+        {
+            if (containerCo == null || containerCo.objContainer == null || expectedItems == null || depth >= 4)
+                return;
+
+            var container = containerCo.objContainer;
+            var expectedIds = new HashSet<string>();
+            for (int i = 0; i < expectedItems.Count; i++)
+            {
+                if (expectedItems[i] != null && !string.IsNullOrEmpty(expectedItems[i].ItemId))
+                    expectedIds.Add(expectedItems[i].ItemId);
+            }
+
+            // 1. Remove any locally-rolled random loot items that don't match the sender's real contents
+            var currentChildren = container.GetCOs(true, null);
+            var existingById = new Dictionary<string, CondOwner>();
+            if (currentChildren != null)
+            {
+                var toRemove = new List<CondOwner>();
+                for (int i = 0; i < currentChildren.Count; i++)
+                {
+                    var cur = currentChildren[i];
+                    if (cur == null) continue;
+                    if (!string.IsNullOrEmpty(cur.strID) && expectedIds.Contains(cur.strID))
+                    {
+                        existingById[cur.strID] = cur;
+                    }
+                    else
+                    {
+                        toRemove.Add(cur);
+                    }
+                }
+
+                for (int i = 0; i < toRemove.Count; i++)
+                {
+                    var rem = toRemove[i];
+                    container.RemoveCO(rem, true);
+                    if (GUIInventory.instance != null && GUIInventory.instance.IsOpen)
+                        GUIInventory.instance.RemoveAndDestroy(rem.strID);
+                    rem.Destroy();
+                }
+            }
+
+            // 2. Ensure every expected item exists with matching strID and exact grid coordinates
+            for (int i = 0; i < expectedItems.Count; i++)
+            {
+                var data = expectedItems[i];
+                if (data == null || string.IsNullOrEmpty(data.ItemId)) continue;
+                if (IsIgnoredNameOrSlot(data.ItemTemplateName, data.ItemName, data.ItemName)) continue;
+
+                CondOwner child;
+                if (!existingById.TryGetValue(data.ItemId, out child) || child == null)
+                {
+                    child = FindCOByIdGlobal(data.ItemId, shipRegId);
+                    if (child == null && !string.IsNullOrEmpty(data.ItemTemplateName))
+                    {
+                        try
+                        {
+                            child = DataHandler.GetCondOwner(data.ItemTemplateName, data.ItemId);
+                        }
+                        catch (Exception ex)
+                        {
+                            Plugin.Log.LogWarning($"[InventorySync] Falha ao spawnar item interno '{data.ItemTemplateName}': {ex.Message}");
+                        }
+                    }
+
+                    if (child == null || child == containerCo) continue;
+
+                    if (child.ship != null) child.ship.RemoveCO(child, true);
+                    child.RemoveFromCurrentHome(true);
+                    container.AddCOSimple(child, new PairXY(data.GridX, data.GridY));
+                    child.transform.SetParent(containerCo.transform, false);
+                    child.transform.localPosition = Vector3.zero;
+                    child.Visible = false;
+                    child.gameObject.SetActive(false);
+                }
+
+                if (data.ContainedItems != null && child.objContainer != null)
+                {
+                    SyncContainedItems(child, data.ContainedItems, shipRegId, depth + 1);
+                }
+            }
+
+            container.Redraw();
         }
 
         private void ApplySlotAdd(CondOwner item, ItemTransferPacket pkt)
