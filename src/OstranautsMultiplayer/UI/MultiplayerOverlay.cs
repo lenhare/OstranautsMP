@@ -10,14 +10,14 @@ namespace OstranautsMultiplayer.UI
     {
         private bool _visible = true;
         private bool _wasTypingInOverlay;
-        private Rect _windowRect = new Rect(20, 20, 410, 680);
+        private Rect _windowRect = new Rect(20, 20, 415, 700);
         private string _hostIp = "127.0.0.1";
         private string _portText = NetworkManager.DefaultPort.ToString();
         private string _chatInput = string.Empty;
         private Vector2 _crewScroll;
         private Vector2 _chatScroll;
         private readonly List<string> _chatLog = new List<string>();
-        private string _cachedQueueText = "(vazia)";
+        private string _cachedQueueText = "(empty)";
         private float _uiRefreshTimer;
 
         private void Start()
@@ -59,13 +59,13 @@ namespace OstranautsMultiplayer.UI
                     if (activeLocal != null)
                     {
                         string q = activeLocal.GetDebugQueue();
-                        if (string.IsNullOrEmpty(q)) q = "(vazia)";
+                        if (string.IsNullOrEmpty(q)) q = ModText.T("(empty)", "(vazia)");
                         if (q.Length > 70) q = q.Substring(0, 70) + "...";
                         _cachedQueueText = q;
                     }
                     else
                     {
-                        _cachedQueueText = "(vazia)";
+                        _cachedQueueText = ModText.T("(empty)", "(vazia)");
                     }
                 }
             }
@@ -110,15 +110,23 @@ namespace OstranautsMultiplayer.UI
 
             GUILayout.BeginVertical();
 
-            GUILayout.Label($"Status: {net.StatusText}");
+            // Header row: Status + Language Switcher [EN | PT]
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"Status: {net.StatusText}", GUILayout.ExpandWidth(true));
+            if (GUILayout.Button(ModText.Current == ModLanguage.EN ? "[EN]" : "EN", GUILayout.Width(38)))
+                ModText.SetLanguage(ModLanguage.EN);
+            if (GUILayout.Button(ModText.Current == ModLanguage.PT ? "[PT]" : "PT", GUILayout.Width(38)))
+                ModText.SetLanguage(ModLanguage.PT);
+            GUILayout.EndHorizontal();
+
             if (!string.IsNullOrEmpty(net.RemotePlayerName))
             {
-                GUILayout.Label($"Outro jogador: {net.RemotePlayerName}");
+                GUILayout.Label($"{ModText.T("Remote player", "Outro jogador")}: {net.RemotePlayerName}");
             }
 
             GUILayout.Space(4);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Nome:", GUILayout.Width(50));
+            GUILayout.Label(ModText.T("Name:", "Nome:"), GUILayout.Width(50));
             GUI.SetNextControlName("MP_Field_Name");
             net.LocalPlayerName = GUILayout.TextField(net.LocalPlayerName);
             GUILayout.EndHorizontal();
@@ -126,8 +134,8 @@ namespace OstranautsMultiplayer.UI
             GUILayout.BeginHorizontal();
             GUILayout.Label("IP:", GUILayout.Width(50));
             GUI.SetNextControlName("MP_Field_IP");
-            _hostIp = GUILayout.TextField(_hostIp, GUILayout.Width(170));
-            GUILayout.Label("Porta:", GUILayout.Width(45));
+            _hostIp = GUILayout.TextField(_hostIp, GUILayout.Width(175));
+            GUILayout.Label(ModText.T("Port:", "Porta:"), GUILayout.Width(45));
             GUI.SetNextControlName("MP_Field_Port");
             _portText = GUILayout.TextField(_portText, GUILayout.Width(65));
             GUILayout.EndHorizontal();
@@ -139,15 +147,15 @@ namespace OstranautsMultiplayer.UI
             GUILayout.BeginHorizontal();
             if (net.Role == NetworkRole.Offline)
             {
-                if (GUILayout.Button("Criar Host"))
+                if (GUILayout.Button(ModText.T("Host Game", "Criar Host")))
                     net.StartHost(port);
 
-                if (GUILayout.Button("Conectar"))
+                if (GUILayout.Button(ModText.T("Connect", "Conectar")))
                     net.ConnectToHost(_hostIp.Trim(), port);
             }
             else
             {
-                if (GUILayout.Button("Desconectar / Fechar"))
+                if (GUILayout.Button(ModText.T("Disconnect / Stop", "Desconectar / Fechar")))
                     net.Shutdown();
             }
             GUILayout.EndHorizontal();
@@ -161,10 +169,10 @@ namespace OstranautsMultiplayer.UI
                 {
                     saveSync.AutoSendSaveOnConnect = GUILayout.Toggle(
                         saveSync.AutoSendSaveOnConnect,
-                        "Auto-enviar Save quando Cliente conectar"
+                        ModText.T("Auto-send save when Client connects", "Auto-enviar Save quando Cliente conectar")
                     );
                     GUI.enabled = net.IsConnected && !saveSync.IsTransferring && CrewSim.objInstance != null;
-                    if (GUILayout.Button("Enviar Save Atual para o Cliente"))
+                    if (GUILayout.Button(ModText.T("Send Current Save to Client", "Enviar Save Atual para o Cliente")))
                     {
                         saveSync.SendCurrentSaveToClient();
                     }
@@ -180,18 +188,20 @@ namespace OstranautsMultiplayer.UI
             var crewList = CrewSyncManager.GetControllableCrew();
             var loadedShipsList = CrewSim.objInstance != null ? CrewSim.GetAllLoadedShips() : null;
             int loadedShips = loadedShipsList != null ? loadedShipsList.Count : 0;
-            string pauseText = CrewSim.objInstance != null ? (CrewSim.Paused ? "PAUSADO" : $"{Time.timeScale:0.#}x") : "-";
-            GUILayout.Label($"--- Tripulação ({crewList.Count}) | Naves: {loadedShips} | Tempo: {pauseText} ---");
+            string pauseText = CrewSim.objInstance != null
+                ? (CrewSim.Paused ? ModText.T("PAUSED", "PAUSADO") : $"{Time.timeScale:0.#}x")
+                : "-";
+            GUILayout.Label($"--- {ModText.T("Crew", "Tripulação")} ({crewList.Count}) | {ModText.T("Ships", "Naves")}: {loadedShips} | {ModText.T("Time", "Tempo")}: {pauseText} ---");
 
             if (CrewSim.objInstance == null)
             {
-                GUILayout.Label("Carregue um save para gerenciar a tripulação.");
+                GUILayout.Label(ModText.T("Load a save (or connect to Host) to manage crew.", "Carregue um save (ou conecte ao Host) para gerenciar a tripulação."));
             }
             else
             {
                 if (net.Role == NetworkRole.Host || net.Role == NetworkRole.Offline)
                 {
-                    if (GUILayout.Button("Criar Tripulante P2 (ao meu lado)"))
+                    if (GUILayout.Button(ModText.T("Spawn P2 Crew (next to me)", "Criar Tripulante P2 (ao meu lado)")))
                     {
                         string p2Name = !string.IsNullOrEmpty(net.RemotePlayerName) ? net.RemotePlayerName : "Player 2";
                         sync.SpawnCrewForP2(p2Name);
@@ -199,31 +209,31 @@ namespace OstranautsMultiplayer.UI
                 }
                 else if (net.Role == NetworkRole.Client && !string.IsNullOrEmpty(sync.AssignedLocalCrewId))
                 {
-                    if (GUILayout.Button("Focar meu Tripulante (P2)"))
+                    if (GUILayout.Button(ModText.T("Focus My Crew (P2)", "Focar meu Tripulante (P2)")))
                     {
                         sync.ForceFocusAssignedLocalCrew();
                     }
                 }
 
-                _crewScroll = GUILayout.BeginScrollView(_crewScroll, GUILayout.Height(150));
+                _crewScroll = GUILayout.BeginScrollView(_crewScroll, GUILayout.Height(130));
                 var localCrew = CrewSyncManager.GetLocalControlledCrew();
                 foreach (var crew in crewList)
                 {
                     if (crew == null) continue;
                     bool isLocal = localCrew == crew;
                     bool isAssignedP2 = sync.AssignedRemoteCrewId == crew.strID;
-                    string shipId = crew.ship != null ? crew.ship.strRegID : "Sem nave";
+                    string shipId = crew.ship != null ? crew.ship.strRegID : ModText.T("No ship", "Sem nave");
                     string displayName = !string.IsNullOrEmpty(crew.FriendlyName)
                         ? crew.FriendlyName
                         : (!string.IsNullOrEmpty(crew.strNameFriendly) ? crew.strNameFriendly : crew.strName);
-                    string tag = isLocal ? " [VOCÊ]" : (isAssignedP2 ? " [P2]" : "");
+                    string tag = isLocal ? ModText.T(" [YOU]", " [VOCÊ]") : (isAssignedP2 ? " [P2]" : "");
 
                     GUILayout.BeginHorizontal("box");
-                    GUILayout.Label($"{displayName}{tag}\nID: {crew.strID} | Nave: {shipId}", GUILayout.ExpandWidth(true));
+                    GUILayout.Label($"{displayName}{tag}\nID: {crew.strID} | {ModText.T("Ship", "Nave")}: {shipId}", GUILayout.ExpandWidth(true));
 
                     if (net.Role == NetworkRole.Host && !isLocal)
                     {
-                        if (GUILayout.Button("Dar ao P2", GUILayout.Width(75)))
+                        if (GUILayout.Button(ModText.T("Assign P2", "Dar ao P2"), GUILayout.Width(80)))
                         {
                             sync.AssignRemoteCrew(crew);
                         }
@@ -233,33 +243,33 @@ namespace OstranautsMultiplayer.UI
                 GUILayout.EndScrollView();
             }
 
-            // Interaction sync status + live debug
+            // Interaction & Inventory sync toggles + live debug
             if (Plugin.Instance.InteractionSync != null)
             {
                 GUILayout.Space(4);
                 Plugin.Instance.InteractionSync.Enabled = GUILayout.Toggle(
                     Plugin.Instance.InteractionSync.Enabled,
-                    "Sincronizar Interações (portas/itens)"
+                    ModText.T("Sync Interactions (doors/switches)", "Sincronizar Interações (portas/interruptores)")
                 );
-                GUILayout.Label($"Última ação: {Plugin.Instance.InteractionSync.LastSyncedInteraction}");
+                GUILayout.Label($"{ModText.T("Last action", "Última ação")}: {Plugin.Instance.InteractionSync.LastSyncedInteraction}");
             }
 
             if (Plugin.Instance.InventorySync != null)
             {
                 Plugin.Instance.InventorySync.Enabled = GUILayout.Toggle(
                     Plugin.Instance.InventorySync.Enabled,
-                    "Sincronizar Itens/Inventário"
+                    ModText.T("Sync Items / Inventory", "Sincronizar Itens / Inventário")
                 );
-                GUILayout.Label($"Último item: {Plugin.Instance.InventorySync.LastSyncedTransfer}");
+                GUILayout.Label($"{ModText.T("Last item", "Último item")}: {Plugin.Instance.InventorySync.LastSyncedTransfer}");
             }
 
             var activeLocal = CrewSyncManager.GetLocalControlledCrew();
             if (activeLocal != null)
             {
-                GUILayout.Label($"Fila local ({activeLocal.strID}): {_cachedQueueText}");
+                GUILayout.Label($"{ModText.T("Local queue", "Fila local")} ({activeLocal.strID}): {_cachedQueueText}");
                 GUILayout.BeginHorizontal();
                 GUILayout.Label($"UILock: {CrewSim.bUILock} | Paused: {CrewSim.Paused}");
-                if (GUILayout.Button("Destravar Fila", GUILayout.Width(100)))
+                if (GUILayout.Button(ModText.T("Clear Queue", "Destravar Fila"), GUILayout.Width(105)))
                 {
                     activeLocal.AICancelAll(null);
                     CrewSim.bUILock = false;
@@ -270,7 +280,7 @@ namespace OstranautsMultiplayer.UI
             // Quick chat section
             GUILayout.Space(6);
             GUILayout.Label("--- Chat ---");
-            _chatScroll = GUILayout.BeginScrollView(_chatScroll, "box", GUILayout.Height(85));
+            _chatScroll = GUILayout.BeginScrollView(_chatScroll, "box", GUILayout.Height(80));
             for (int i = 0; i < _chatLog.Count; i++)
             {
                 GUILayout.Label(_chatLog[i]);
@@ -281,7 +291,7 @@ namespace OstranautsMultiplayer.UI
             GUI.SetNextControlName("MP_Field_Chat");
             _chatInput = GUILayout.TextField(_chatInput);
             bool pressedEnter = Event.current.isKey && Event.current.keyCode == KeyCode.Return && GUI.GetNameOfFocusedControl() == "MP_Field_Chat";
-            if ((GUILayout.Button("Enviar", GUILayout.Width(65)) || pressedEnter) && !string.IsNullOrWhiteSpace(_chatInput) && net.IsConnected)
+            if ((GUILayout.Button(ModText.T("Send", "Enviar"), GUILayout.Width(65)) || pressedEnter) && !string.IsNullOrWhiteSpace(_chatInput) && net.IsConnected)
             {
                 var text = _chatInput.Trim();
                 _chatInput = string.Empty;

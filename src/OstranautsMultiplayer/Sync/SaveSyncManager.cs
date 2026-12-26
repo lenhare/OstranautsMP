@@ -8,6 +8,7 @@ using Newtonsoft.Json;
 using Ostranauts.Core;
 using Ostranauts.Core.Models;
 using OstranautsMultiplayer.Network;
+using OstranautsMultiplayer.UI;
 using UnityEngine;
 
 namespace OstranautsMultiplayer.Sync
@@ -71,7 +72,7 @@ namespace OstranautsMultiplayer.Sync
             var net = Plugin.Instance.Network;
             if (net != null && net.Role == NetworkRole.Client && net.IsConnected)
             {
-                StatusText = "Save carregado! Solicitando P2 ao Host...";
+                StatusText = ModText.T("Save loaded! Requesting P2 from Host...", "Save carregado! Solicitando P2 ao Host...");
                 Plugin.Log.LogInfo("[SaveSync] Save carregado no Cliente! Avisando o Host.");
                 net.Send(PacketType.SaveLoadedReady, new SaveLoadedReadyPacket
                 {
@@ -88,13 +89,13 @@ namespace OstranautsMultiplayer.Sync
             var net = Plugin.Instance.Network;
             if (net == null || net.Role != NetworkRole.Host || !net.IsConnected)
             {
-                StatusText = "Conecte um Cliente antes de enviar o save.";
+                StatusText = ModText.T("Connect a Client before sending the save.", "Conecte um Cliente antes de enviar o save.");
                 return;
             }
             if (IsTransferring) return;
             if (CrewSim.objInstance == null || LoadManager.Instance == null)
             {
-                StatusText = "Carregue um jogo antes de enviar o save.";
+                StatusText = ModText.T("Load a game before sending the save.", "Carregue um jogo antes de enviar o save.");
                 return;
             }
 
@@ -102,7 +103,7 @@ namespace OstranautsMultiplayer.Sync
             {
                 IsTransferring = true;
                 Progress = 0f;
-                StatusText = "Salvando snapshot do Host...";
+                StatusText = ModText.T("Saving Host snapshot...", "Salvando snapshot do Host...");
                 Plugin.Log.LogInfo("[SaveSync] Criando snapshot do Host...");
 
                 // Synchronous save ensures the .zip is completely written & flushed before streaming
@@ -122,7 +123,7 @@ namespace OstranautsMultiplayer.Sync
                 long totalBytes = new FileInfo(zipPath).Length;
                 int totalChunks = (int)Math.Ceiling((double)totalBytes / ChunkSizeBytes);
 
-                StatusText = $"Enviando save ({totalBytes / (1024f * 1024f):0.0} MB)...";
+                StatusText = ModText.T($"Sending save ({totalBytes / (1024f * 1024f):0.0} MB)...", $"Enviando save ({totalBytes / (1024f * 1024f):0.0} MB)...");
                 net.Send(PacketType.SaveTransferStart, new SaveTransferStartPacket
                 {
                     SaveName = ClientSyncSaveName,
@@ -141,7 +142,7 @@ namespace OstranautsMultiplayer.Sync
             catch (Exception ex)
             {
                 IsTransferring = false;
-                StatusText = $"Erro ao salvar/enviar: {ex.Message}";
+                StatusText = ModText.T($"Error saving/sending: {ex.Message}", $"Erro ao salvar/enviar: {ex.Message}");
                 Plugin.Log.LogError($"[SaveSync] {ex}");
             }
         }
@@ -162,7 +163,7 @@ namespace OstranautsMultiplayer.Sync
                     {
                         if (!net.IsConnected)
                         {
-                            StatusText = "Envio cancelado (desconectado).";
+                            StatusText = ModText.T("Transfer canceled (disconnected).", "Envio cancelado (desconectado).");
                             return;
                         }
 
@@ -175,7 +176,10 @@ namespace OstranautsMultiplayer.Sync
 
                         sentBytes += read;
                         Progress = totalBytes > 0 ? (float)sentBytes / totalBytes : 1f;
-                        StatusText = $"Enviando save: {(int)(Progress * 100)}% ({sentBytes / (1024f * 1024f):0.0}/{totalBytes / (1024f * 1024f):0.0} MB)";
+                        StatusText = ModText.T(
+                            $"Sending save: {(int)(Progress * 100)}% ({sentBytes / (1024f * 1024f):0.0}/{totalBytes / (1024f * 1024f):0.0} MB)",
+                            $"Enviando save: {(int)(Progress * 100)}% ({sentBytes / (1024f * 1024f):0.0}/{totalBytes / (1024f * 1024f):0.0} MB)"
+                        );
                     }
                 }
 
@@ -186,7 +190,7 @@ namespace OstranautsMultiplayer.Sync
                 });
 
                 Progress = 1f;
-                StatusText = "Save enviado! Aguardando Cliente carregar...";
+                StatusText = ModText.T("Save sent! Waiting for Client to load...", "Save enviado! Aguardando Cliente carregar...");
                 Plugin.Log.LogInfo($"[SaveSync] Envio concluído ({totalChunks} chunks, {totalBytes} bytes).");
             }
             catch (Exception ex)
@@ -244,7 +248,7 @@ namespace OstranautsMultiplayer.Sync
                 _incomingBytesReceived = 0;
                 IsTransferring = true;
                 Progress = 0f;
-                StatusText = $"Recebendo save do Host ({pkt.TotalBytes / (1024f * 1024f):0.0} MB)...";
+                StatusText = ModText.T($"Receiving save from Host ({pkt.TotalBytes / (1024f * 1024f):0.0} MB)...", $"Recebendo save do Host ({pkt.TotalBytes / (1024f * 1024f):0.0} MB)...");
                 Plugin.Log.LogInfo($"[SaveSync] {StatusText}");
             }
             catch (Exception ex)
@@ -265,7 +269,10 @@ namespace OstranautsMultiplayer.Sync
                 _incomingFile.Write(bytes, 0, bytes.Length);
                 _incomingBytesReceived += bytes.Length;
                 Progress = _incomingTotalBytes > 0 ? (float)_incomingBytesReceived / _incomingTotalBytes : 1f;
-                StatusText = $"Recebendo save: {(int)(Progress * 100)}% ({_incomingBytesReceived / (1024f * 1024f):0.0}/{_incomingTotalBytes / (1024f * 1024f):0.0} MB)";
+                StatusText = ModText.T(
+                    $"Receiving save: {(int)(Progress * 100)}% ({_incomingBytesReceived / (1024f * 1024f):0.0}/{_incomingTotalBytes / (1024f * 1024f):0.0} MB)",
+                    $"Recebendo save: {(int)(Progress * 100)}% ({_incomingBytesReceived / (1024f * 1024f):0.0}/{_incomingTotalBytes / (1024f * 1024f):0.0} MB)"
+                );
             }
             catch (Exception ex)
             {
@@ -294,7 +301,7 @@ namespace OstranautsMultiplayer.Sync
                     File.WriteAllText(Path.Combine(_incomingFolder, "saveInfo.json"), infoJson);
                 }
 
-                StatusText = "Save recebido! Carregando mundo do Host...";
+                StatusText = ModText.T("Save received! Loading Host's world...", "Save recebido! Carregando mundo do Host...");
                 Plugin.Log.LogInfo($"[SaveSync] Save salvo em {_incomingFolder}. Carregando automaticamente...");
                 LoadReceivedSave();
             }
@@ -332,7 +339,7 @@ namespace OstranautsMultiplayer.Sync
             var net = Plugin.Instance.Network;
             if (net == null || net.Role != NetworkRole.Host) return;
 
-            StatusText = $"Cliente ({pkt?.PlayerName}) carregou o save! Atribuindo P2...";
+            StatusText = ModText.T($"Client ({pkt?.PlayerName}) loaded save! Assigning P2...", $"Cliente ({pkt?.PlayerName}) carregou o save! Atribuindo P2...");
             Plugin.Log.LogInfo($"[SaveSync] {StatusText}");
 
             string p2Name = !string.IsNullOrEmpty(pkt?.PlayerName) ? pkt.PlayerName : "Player 2";

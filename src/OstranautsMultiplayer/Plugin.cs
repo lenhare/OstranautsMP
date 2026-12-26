@@ -13,7 +13,7 @@ namespace OstranautsMultiplayer
     {
         public const string PluginGuid = "com.ostranauts.multiplayer";
         public const string PluginName = "Ostranauts Multiplayer";
-        public const string PluginVersion = "0.6.3";
+        public const string PluginVersion = "0.6.4";
 
         public static Plugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }
@@ -32,6 +32,7 @@ namespace OstranautsMultiplayer
         {
             Instance = this;
             Log = Logger;
+            ModText.Init(Config);
 
             // Keep the game running when the window is unfocused (essential for 2-window local testing & alt-tabbing in MP)
             Application.runInBackground = true;

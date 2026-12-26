@@ -49,6 +49,7 @@ namespace OstranautsMultiplayer.Tests
             RunTest("Plugin: OnDestroy cleans up runtime & Harmony", TestPluginOnDestroyExists);
             RunTest("SaveSync: LoadManager reflection targets exist in Assembly-CSharp", TestSaveSyncTargets);
             RunTest("InteractionSync: Filters internal/encounter/system interactions", TestInteractionFiltering);
+            RunTest("Localization: Defaults to EN and switches cleanly to PT", TestLocalization);
             RunTest("Network: TCP length-prefixed packet round-trip for all PacketTypes", TestTcpPacketRoundTrip);
 
             Console.WriteLine();
@@ -237,6 +238,15 @@ namespace OstranautsMultiplayer.Tests
                 Assert(!InteractionSyncManager.ShouldIgnoreInteraction(name),
                     $"Expected '{name}' to be ALLOWED by InteractionSyncManager");
             }
+        }
+
+        private static void TestLocalization()
+        {
+            Assert(UI.ModText.Current == UI.ModLanguage.EN, "Default language must be EN");
+            Assert(UI.ModText.T("Host Game", "Criar Host") == "Host Game", "EN translation mismatch");
+            UI.ModText.SetLanguage(UI.ModLanguage.PT, save: false);
+            Assert(UI.ModText.T("Host Game", "Criar Host") == "Criar Host", "PT translation mismatch");
+            UI.ModText.SetLanguage(UI.ModLanguage.EN, save: false);
         }
 
         private static void TestTcpPacketRoundTrip()

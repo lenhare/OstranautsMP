@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
+using OstranautsMultiplayer.UI;
 using UnityEngine;
 
 namespace OstranautsMultiplayer.Network
@@ -56,7 +57,7 @@ namespace OstranautsMultiplayer.Network
                 Role = NetworkRole.Host;
                 _listener = new TcpListener(IPAddress.Any, port);
                 _listener.Start();
-                StatusText = $"Host aguardando conexão na porta {port}...";
+                StatusText = ModText.T($"Host waiting for connection on port {port}...", $"Host aguardando conexão na porta {port}...");
 
                 _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "OstranautsMP-Accept" };
                 _acceptThread.Start();
@@ -64,7 +65,7 @@ namespace OstranautsMultiplayer.Network
             }
             catch (Exception ex)
             {
-                StatusText = $"Erro ao iniciar Host: {ex.Message}";
+                StatusText = ModText.T($"Error starting Host: {ex.Message}", $"Erro ao iniciar Host: {ex.Message}");
                 Plugin.Log.LogError(ex);
                 Shutdown();
             }
@@ -76,7 +77,7 @@ namespace OstranautsMultiplayer.Network
 
             _running = true;
             Role = NetworkRole.Client;
-            StatusText = $"Conectando a {host}:{port}...";
+            StatusText = ModText.T($"Connecting to {host}:{port}...", $"Conectando a {host}:{port}...");
 
             var connectThread = new Thread(() =>
             {
@@ -95,7 +96,7 @@ namespace OstranautsMultiplayer.Network
 
                     _mainThreadActions.Enqueue(() =>
                     {
-                        StatusText = $"Conectado ao Host {host}:{port}";
+                        StatusText = ModText.T($"Connected to Host {host}:{port}", $"Conectado ao Host {host}:{port}");
                         OnPeerConnected?.Invoke();
                     });
                 }
@@ -103,7 +104,7 @@ namespace OstranautsMultiplayer.Network
                 {
                     _mainThreadActions.Enqueue(() =>
                     {
-                        StatusText = $"Falha ao conectar: {ex.Message}";
+                        StatusText = ModText.T($"Connection failed: {ex.Message}", $"Falha ao conectar: {ex.Message}");
                         Plugin.Log.LogWarning(StatusText);
                         Shutdown();
                     });
@@ -140,7 +141,7 @@ namespace OstranautsMultiplayer.Network
             catch (Exception ex)
             {
                 Plugin.Log.LogWarning($"Erro ao enviar pacote {type}: {ex.Message}");
-                _mainThreadActions.Enqueue(() => HandleDisconnect("Conexão perdida ao enviar dados."));
+                _mainThreadActions.Enqueue(() => HandleDisconnect(ModText.T("Connection lost while sending data.", "Conexão perdida ao enviar dados.")));
             }
         }
 
@@ -178,7 +179,7 @@ namespace OstranautsMultiplayer.Network
                     AttachPeer(client);
                     _mainThreadActions.Enqueue(() =>
                     {
-                        StatusText = $"Cliente conectado ({client.Client.RemoteEndPoint})";
+                        StatusText = ModText.T($"Client connected ({client.Client.RemoteEndPoint})", $"Cliente conectado ({client.Client.RemoteEndPoint})");
                         Plugin.Log.LogInfo(StatusText);
                         OnPeerConnected?.Invoke();
                     });
@@ -232,7 +233,7 @@ namespace OstranautsMultiplayer.Network
 
             if (_running)
             {
-                _mainThreadActions.Enqueue(() => HandleDisconnect("Peer desconectado."));
+                _mainThreadActions.Enqueue(() => HandleDisconnect(ModText.T("Peer disconnected.", "Peer desconectado.")));
             }
         }
 
@@ -257,12 +258,12 @@ namespace OstranautsMultiplayer.Network
                 _stream = null;
                 _peerClient = null;
                 RemotePlayerName = string.Empty;
-                StatusText = $"Host aguardando reconexão ({reason})";
+                StatusText = ModText.T($"Host waiting for reconnect ({reason})", $"Host aguardando reconexão ({reason})");
             }
             else
             {
                 Shutdown();
-                StatusText = $"Desconectado: {reason}";
+                StatusText = ModText.T($"Disconnected: {reason}", $"Desconectado: {reason}");
             }
 
             OnDisconnected?.Invoke(reason);
