@@ -185,6 +185,7 @@ namespace OstranautsMultiplayer.Sync
 
         private CondOwner SpawnCrewOnShip(Ship ship, Vector3 localPos, string crewId, string crewName, string bodyType = null, string[] faceParts = null)
         {
+            InventorySyncManager.SuppressBroadcast = true;
             try
             {
                 Vector3 worldPos = ship.ShipCO != null
@@ -250,6 +251,10 @@ namespace OstranautsMultiplayer.Sync
             {
                 Plugin.Log.LogError($"Erro ao spawnar tripulante {crewId}: {ex}");
                 return null;
+            }
+            finally
+            {
+                InventorySyncManager.SuppressBroadcast = false;
             }
         }
 
@@ -373,7 +378,15 @@ namespace OstranautsMultiplayer.Sync
                 }
                 if (co.Crew != null && !string.IsNullOrEmpty(pkt.BodyType) && pkt.FaceParts != null && pkt.FaceParts.Length > 0)
                 {
-                    co.Crew.SetBodyFaceSkin(pkt.BodyType, pkt.FaceParts, true);
+                    InventorySyncManager.SuppressBroadcast = true;
+                    try
+                    {
+                        co.Crew.SetBodyFaceSkin(pkt.BodyType, pkt.FaceParts, true);
+                    }
+                    finally
+                    {
+                        InventorySyncManager.SuppressBroadcast = false;
+                    }
                 }
             }
 

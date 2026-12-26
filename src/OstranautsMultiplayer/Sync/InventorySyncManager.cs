@@ -13,32 +13,58 @@ namespace OstranautsMultiplayer.Sync
     public class InventorySyncManager : MonoBehaviour
     {
         public static bool IsApplyingRemoteTransfer { get; private set; }
+        public static bool SuppressBroadcast { get; set; }
         public bool Enabled { get; set; } = true;
         public string LastSyncedTransfer { get; private set; } = "-";
 
         private readonly Dictionary<string, float> _recentSent = new Dictionary<string, float>();
         private const float DuplicateWindowSeconds = 0.25f;
 
+        private static readonly string[] IgnoredItemPrefixes =
+        {
+            "Social", "ItmSocial", "STK", "Body", "Wound", "Organ", "Blood"
+        };
+
+        private static readonly string[] IgnoredSlotPrefixes =
+        {
+            "Social", "Wound", "armUpper", "armLower", "legUpper", "legLower", "handL", "handR", "footL", "footR"
+        };
+
         private void Start()
         {
             Plugin.Instance.Network.OnPacketReceived += HandlePacket;
         }
 
-        private static bool IsIgnoredItemOrContainer(CondOwner co, string extraName = null)
+        public static bool IsIgnoredNameOrSlot(string strCODef, string strName, string friendlyName, string extraName = null)
         {
-            if (co != null)
+            for (int i = 0; i < IgnoredItemPrefixes.Length; i++)
             {
-                string n = co.strName ?? string.Empty;
-                string fn = co.FriendlyName ?? string.Empty;
-                if (n.StartsWith("Social", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("ItmSocial", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("STK", StringComparison.OrdinalIgnoreCase)
-                    || fn.Equals("Social Moves", StringComparison.OrdinalIgnoreCase))
+                string p = IgnoredItemPrefixes[i];
+                if (!string.IsNullOrEmpty(strCODef) && strCODef.StartsWith(p, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!string.IsNullOrEmpty(strName) && strName.StartsWith(p, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
-            if (!string.IsNullOrEmpty(extraName) && extraName.IndexOf("Social", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (!string.IsNullOrEmpty(friendlyName) && friendlyName.Equals("Social Moves", StringComparison.OrdinalIgnoreCase))
                 return true;
+            if (!string.IsNullOrEmpty(extraName))
+            {
+                for (int i = 0; i < IgnoredSlotPrefixes.Length; i++)
+                {
+                    if (extraName.StartsWith(IgnoredSlotPrefixes[i], StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
             return false;
+        }
+
+        private static bool IsIgnoredItemOrContainer(CondOwner co, string extraName = null)
+        {
+            return IsIgnoredNameOrSlot(
+                co != null ? co.strCODef : null,
+                co != null ? co.strName : null,
+                co != null ? co.FriendlyName : null,
+                extraName);
         }
 
         public static CondOwner GetRootOwner(CondOwner co)
@@ -130,7 +156,7 @@ namespace OstranautsMultiplayer.Sync
 
         private bool CanBroadcast(CondOwner item)
         {
-            if (!Enabled || IsApplyingRemoteTransfer) return false;
+            if (!Enabled || IsApplyingRemoteTransfer || SuppressBroadcast) return false;
             if (CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading) return false;
             var net = Plugin.Instance.Network;
             if (net == null || !net.IsConnected) return false;
@@ -158,6 +184,7 @@ namespace OstranautsMultiplayer.Sync
 
             var pkt = JsonConvert.DeserializeObject<ItemTransferPacket>(env.Payload);
             if (pkt == null || string.IsNullOrEmpty(pkt.ItemId)) return;
+            if (IsIgnoredNameOrSlot(pkt.ItemTemplateName, pkt.ItemName, pkt.ItemName, pkt.SlotName)) return;
 
             var item = FindCOByIdGlobal(pkt.ItemId, pkt.ShipRegId);
             if (item == null && !string.IsNullOrEmpty(pkt.ItemTemplateName))
@@ -213,7 +240,7 @@ namespace OstranautsMultiplayer.Sync
         {
             var owner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId)
                 ?? FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
-            if (owner == null) return;
+            if (owner == null || owner == item) return;
 
             var slots = owner.GetSlots(true, default);
             Slot targetSlot = null;
@@ -273,7 +300,7 @@ namespace OstranautsMultiplayer.Sync
         private void ApplyContainerAdd(CondOwner item, ItemTransferPacket pkt)
         {
             var containerOwner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId);
-            if (containerOwner != null && containerOwner.objContainer != null)
+            if (containerOwner != null && containerOwner != item && containerOwner.objContainer != null)
             {
                 if (item.ship != null) item.ship.RemoveCO(item, true);
                 item.RemoveFromCurrentHome(true);
@@ -294,7 +321,7 @@ namespace OstranautsMultiplayer.Sync
             // Fallback when pocket/container GUID differs (e.g., P2's starter clothing pocket):
             // remove item from floor and place it into the RootOwner (P2/P1) so it disappears from the floor cleanly!
             var rootOwner = FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
-            if (rootOwner != null)
+            if (rootOwner != null && rootOwner != item)
             {
                 if (item.ship != null) item.ship.RemoveCO(item, true);
                 item.RemoveFromCurrentHome(true);

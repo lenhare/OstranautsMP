@@ -49,6 +49,7 @@ namespace OstranautsMultiplayer.Tests
             RunTest("Plugin: OnDestroy cleans up runtime & Harmony", TestPluginOnDestroyExists);
             RunTest("SaveSync: LoadManager reflection targets exist in Assembly-CSharp", TestSaveSyncTargets);
             RunTest("InteractionSync: Filters internal/encounter/system interactions", TestInteractionFiltering);
+            RunTest("InventorySync: Filters body parts/wounds but allows real items", TestInventoryFilters);
             RunTest("Localization: Defaults to EN and switches cleanly to PT", TestLocalization);
             RunTest("Network: TCP length-prefixed packet round-trip for all PacketTypes", TestTcpPacketRoundTrip);
 
@@ -238,6 +239,20 @@ namespace OstranautsMultiplayer.Tests
                 Assert(!InteractionSyncManager.ShouldIgnoreInteraction(name),
                     $"Expected '{name}' to be ALLOWED by InteractionSyncManager");
             }
+        }
+
+        private static void TestInventoryFilters()
+        {
+            Assert(InventorySyncManager.IsIgnoredNameOrSlot("BodyarmUpperLC02", "Arm: Upper Left", "Arm: Upper Left", "armUpperL"),
+                "Body parts must be ignored by InventorySyncManager");
+            Assert(InventorySyncManager.IsIgnoredNameOrSlot("WoundArmFractureL", "Left Arm", "Left Arm", "WoundArmFractureL"),
+                "Wounds must be ignored by InventorySyncManager");
+            Assert(InventorySyncManager.IsIgnoredNameOrSlot("ItmSocialMove", "Social", "Social Moves", "Social"),
+                "Social moves must be ignored by InventorySyncManager");
+            Assert(!InventorySyncManager.IsIgnoredNameOrSlot("ItmDrinkRiceWine", "Bottle of Rice Wine", "Bottle of Rice Wine", "heldR"),
+                "Real held items must NOT be ignored by InventorySyncManager");
+            Assert(!InventorySyncManager.IsIgnoredNameOrSlot("ItmHelmetEVA01", "EVA Helmet", "EVA Helmet", "helmet"),
+                "Real equipment items must NOT be ignored by InventorySyncManager");
         }
 
         private static void TestLocalization()
