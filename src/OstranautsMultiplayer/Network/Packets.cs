@@ -18,7 +18,9 @@ namespace OstranautsMultiplayer.Network
         SaveTransferEnd = 11,
         SaveLoadedReady = 12,
         WorkTaskSync = 13,
-        WorldPartSync = 14
+        WorldPartSync = 14,
+        CrewVitalsSync = 15,
+        NpcBatchState = 16
     }
 
     [Serializable]
@@ -169,6 +171,35 @@ namespace OstranautsMultiplayer.Network
         public float LocalZ { get; set; }
         public float RotZ { get; set; }
         public bool UpdateTiles { get; set; }
+    }
+
+    [Serializable]
+    public class CrewVitalsPacket
+    {
+        public string CrewId { get; set; }
+        public bool IsAlive { get; set; }
+        public bool IsUnconscious { get; set; }
+        public int AnimStateId { get; set; }
+        public Dictionary<string, double> Conditions { get; set; }
+    }
+
+    [Serializable]
+    public class NpcStateData
+    {
+        public string NpcId { get; set; }
+        public string ShipRegId { get; set; }
+        public float LocalX { get; set; }
+        public float LocalY { get; set; }
+        public float RotZ { get; set; }
+        public int AnimStateId { get; set; }
+        public bool IsAlive { get; set; }
+        public bool IsUnconscious { get; set; }
+    }
+
+    [Serializable]
+    public class NpcBatchStatePacket
+    {
+        public List<NpcStateData> Npcs { get; set; }
     }
 
     [Serializable]

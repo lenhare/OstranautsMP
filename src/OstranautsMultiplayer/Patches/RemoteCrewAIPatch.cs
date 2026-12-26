@@ -15,7 +15,7 @@ namespace OstranautsMultiplayer.Patches
             if (InteractionSyncManager.IsApplyingRemoteInteraction)
                 return true;
 
-            if (CrewSyncManager.IsRemoteControlled(__instance))
+            if (CrewSyncManager.IsRemoteControlled(__instance) || VitalsAndNpcSyncManager.IsHostControlledNpc(__instance))
             {
                 return false;
             }
@@ -38,7 +38,9 @@ namespace OstranautsMultiplayer.Patches
     {
         private static bool Prefix(CondOwner __instance, ref IEnumerator __result)
         {
-            if (__instance != null && (CrewSyncManager.IsRemoteControlled(__instance) || __instance.strID == CrewSyncManager.DefaultP2CrewId))
+            if (__instance != null && (CrewSyncManager.IsRemoteControlled(__instance)
+                || VitalsAndNpcSyncManager.IsHostControlledNpc(__instance)
+                || __instance.strID == CrewSyncManager.DefaultP2CrewId))
             {
                 __result = EmptyCoroutine();
                 return false;
@@ -60,7 +62,9 @@ namespace OstranautsMultiplayer.Patches
     {
         private static bool Prefix(CondOwner __instance)
         {
-            if (__instance != null && (CrewSyncManager.IsRemoteControlled(__instance) || __instance.strID == CrewSyncManager.DefaultP2CrewId))
+            if (__instance != null && (CrewSyncManager.IsRemoteControlled(__instance)
+                || VitalsAndNpcSyncManager.IsHostControlledNpc(__instance)
+                || __instance.strID == CrewSyncManager.DefaultP2CrewId))
             {
                 return false;
             }
@@ -186,7 +190,23 @@ namespace OstranautsMultiplayer.Patches
         {
             if (__instance == null) return true;
             var co = __instance.GetComponent<CondOwner>();
-            if (CrewSyncManager.IsRemoteControlled(co))
+            if (CrewSyncManager.IsRemoteControlled(co) || VitalsAndNpcSyncManager.IsHostControlledNpc(co))
+            {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Prevents triggering local Game Over when the OTHER (remote) player dies while the local player is still alive.
+    /// </summary>
+    [HarmonyPatch(typeof(CanvasManager), nameof(CanvasManager.GameOver))]
+    public static class RemotePlayerGameOverGuardPatch
+    {
+        private static bool Prefix(CondOwner coDead)
+        {
+            if (VitalsAndNpcSyncManager.IsApplyingRemoteVitals || CrewSyncManager.IsRemoteControlled(coDead))
             {
                 return false;
             }

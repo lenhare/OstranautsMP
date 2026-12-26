@@ -13,7 +13,7 @@ namespace OstranautsMultiplayer
     {
         public const string PluginGuid = "com.ostranauts.multiplayer";
         public const string PluginName = "Ostranauts Multiplayer";
-        public const string PluginVersion = "0.7.1";
+        public const string PluginVersion = "0.7.2";
 
         public static Plugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }
@@ -24,6 +24,7 @@ namespace OstranautsMultiplayer
         public InteractionSyncManager InteractionSync { get; private set; }
         public InventorySyncManager InventorySync { get; private set; }
         public ConstructionSyncManager ConstructionSync { get; private set; }
+        public VitalsAndNpcSyncManager VitalsAndNpcSync { get; private set; }
         public SaveSyncManager SaveSync { get; private set; }
 
         private Harmony _harmony;
@@ -51,6 +52,7 @@ namespace OstranautsMultiplayer
             InteractionSync = _runtimeHost.AddComponent<InteractionSyncManager>();
             InventorySync = _runtimeHost.AddComponent<InventorySyncManager>();
             ConstructionSync = _runtimeHost.AddComponent<ConstructionSyncManager>();
+            VitalsAndNpcSync = _runtimeHost.AddComponent<VitalsAndNpcSyncManager>();
             SaveSync = _runtimeHost.AddComponent<SaveSyncManager>();
             _runtimeHost.AddComponent<MultiplayerOverlay>();
 

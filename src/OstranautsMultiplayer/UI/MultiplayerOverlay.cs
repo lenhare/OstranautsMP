@@ -272,6 +272,20 @@ namespace OstranautsMultiplayer.UI
                 GUILayout.Label($"{ModText.T("Last build", "Última obra")}: {Plugin.Instance.ConstructionSync.LastSyncedEvent}");
             }
 
+            if (Plugin.Instance.VitalsAndNpcSync != null)
+            {
+                GUILayout.BeginHorizontal();
+                Plugin.Instance.VitalsAndNpcSync.SyncVitalsEnabled = GUILayout.Toggle(
+                    Plugin.Instance.VitalsAndNpcSync.SyncVitalsEnabled,
+                    ModText.T("Sync Vitals/Death", "Sincronizar Saúde/Morte")
+                );
+                Plugin.Instance.VitalsAndNpcSync.SyncNpcsEnabled = GUILayout.Toggle(
+                    Plugin.Instance.VitalsAndNpcSync.SyncNpcsEnabled,
+                    $"{ModText.T("Sync NPCs", "Sincronizar NPCs")} ({Plugin.Instance.VitalsAndNpcSync.SyncedNpcCount})"
+                );
+                GUILayout.EndHorizontal();
+            }
+
             var activeLocal = CrewSyncManager.GetLocalControlledCrew();
             if (activeLocal != null)
             {

@@ -51,6 +51,7 @@ namespace OstranautsMultiplayer.Tests
             RunTest("InteractionSync: Filters internal/encounter/system interactions", TestInteractionFiltering);
             RunTest("InventorySync: Filters body parts/wounds but allows real items", TestInventoryFilters);
             RunTest("ConstructionSync: WorkManager, Placeholder, and Ship APIs exist", TestConstructionTargets);
+            RunTest("VitalsAndNpcSync: KO, Kill, Ship.GetPeople, and GameOver APIs exist", TestVitalsAndNpcTargets);
             RunTest("Localization: Defaults to EN and switches cleanly to PT", TestLocalization);
             RunTest("Network: TCP length-prefixed packet round-trip for all PacketTypes", TestTcpPacketRoundTrip);
 
@@ -299,6 +300,18 @@ namespace OstranautsMultiplayer.Tests
             Assert(itemType.GetProperty("fLastRotation") != null, "Item.fLastRotation property missing");
         }
 
+        private static void TestVitalsAndNpcTargets()
+        {
+            var co = typeof(CondOwner);
+            Assert(co.GetField("bAlive") != null, "CondOwner.bAlive missing");
+            Assert(co.GetProperty("Kill") != null, "CondOwner.Kill property missing");
+            Assert(co.GetMethod("KO", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) != null, "CondOwner.KO missing");
+            Assert(co.GetMethod("SetCondAmount", new[] { typeof(string), typeof(double), typeof(double) }) != null, "CondOwner.SetCondAmount missing");
+            Assert(co.GetMethod("GetCondAmount", new[] { typeof(string) }) != null, "CondOwner.GetCondAmount missing");
+            Assert(typeof(Ship).GetMethod("GetPeople", new[] { typeof(bool) }) != null, "Ship.GetPeople(bool) missing");
+            Assert(typeof(CanvasManager).GetMethod("GameOver", new[] { typeof(CondOwner) }) != null, "CanvasManager.GameOver(CondOwner) missing");
+        }
+
         private static void TestLocalization()
         {
             Assert(UI.ModText.Current == UI.ModLanguage.EN, "Default language must be EN");
@@ -344,6 +357,8 @@ namespace OstranautsMultiplayer.Tests
                     }),
                     MakeEnv(PacketType.WorkTaskSync, new WorkTaskSyncPacket { IsRemove = false, Duty = "Construct", Interaction = "ACTInstallWall", TaskName = "Install Wall", TargetCoId = "ph-1", TileShipRegId = "OKLG", TileIndex = 42, IsManual = true }),
                     MakeEnv(PacketType.WorldPartSync, new WorldPartSyncPacket { Action = WorldPartAction.SpawnPart, PartId = "wall-1", TemplateName = "ItmWall01", ShipRegId = "OKLG", LocalX = 2f, LocalY = 3f, RotZ = 180f, UpdateTiles = true }),
+                    MakeEnv(PacketType.CrewVitalsSync, new CrewVitalsPacket { CrewId = "MP_Player2", IsAlive = false, IsUnconscious = true, AnimStateId = 5, Conditions = new System.Collections.Generic.Dictionary<string, double> { { "StatBlood", 0.5 } } }),
+                    MakeEnv(PacketType.NpcBatchState, new NpcBatchStatePacket { Npcs = new System.Collections.Generic.List<NpcStateData> { new NpcStateData { NpcId = "cop-1", ShipRegId = "OKLG", LocalX = 10f, LocalY = 12f, RotZ = 45f, AnimStateId = 1, IsAlive = true, IsUnconscious = false } } }),
                     MakeEnv(PacketType.SaveTransferStart, new SaveTransferStartPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024, TotalChunks = 1, SaveInfoJson = "[]" }),
                     MakeEnv(PacketType.SaveTransferChunk, new SaveTransferChunkPacket { ChunkIndex = 0, DataBase64 = Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }) }),
                     MakeEnv(PacketType.SaveTransferEnd, new SaveTransferEndPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024 }),
