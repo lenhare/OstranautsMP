@@ -13,7 +13,7 @@ namespace OstranautsMultiplayer
     {
         public const string PluginGuid = "com.ostranauts.multiplayer";
         public const string PluginName = "Ostranauts Multiplayer";
-        public const string PluginVersion = "0.6.2";
+        public const string PluginVersion = "0.6.3";
 
         public static Plugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }

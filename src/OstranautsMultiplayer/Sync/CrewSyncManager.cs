@@ -18,6 +18,7 @@ namespace OstranautsMultiplayer.Sync
         private const float SyncIntervalSeconds = 0.05f; // 20 Hz
         private const float LerpSpeed = 14f;
 
+        public static bool IsModSwitchingCrew { get; private set; }
         public string AssignedRemoteCrewId { get; private set; } = string.Empty;
         public string AssignedLocalCrewId { get; private set; } = string.Empty;
 
@@ -406,12 +407,17 @@ namespace OstranautsMultiplayer.Sync
                 Plugin.Log.LogInfo($"Trocando controle local para tripulante {target.FriendlyName} ({crewId})");
                 try
                 {
+                    IsModSwitchingCrew = true;
                     CrewSim.objInstance.CycleCrew(target);
                     CrewSim.AIManual(true);
                 }
                 catch (Exception ex)
                 {
                     Plugin.Log.LogWarning($"CycleCrew adiado (cena ainda inicializando): {ex.Message}");
+                }
+                finally
+                {
+                    IsModSwitchingCrew = false;
                 }
             }
         }

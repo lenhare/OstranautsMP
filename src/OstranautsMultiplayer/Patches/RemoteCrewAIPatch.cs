@@ -69,6 +69,48 @@ namespace OstranautsMultiplayer.Patches
     }
 
     /// <summary>
+    /// Locks each connected player to their own crew member so Host cannot take over P2 and Client cannot take over P1.
+    /// </summary>
+    [HarmonyPatch(typeof(CrewSim), nameof(CrewSim.CycleCrew))]
+    public static class CrewControlLockPatch
+    {
+        private static bool Prefix(CondOwner becomes)
+        {
+            if (CrewSyncManager.IsModSwitchingCrew)
+                return true;
+
+            if (Plugin.Instance == null || Plugin.Instance.Network == null || Plugin.Instance.CrewSync == null)
+                return true;
+
+            var net = Plugin.Instance.Network;
+            if (!net.IsConnected)
+                return true;
+
+            var sync = Plugin.Instance.CrewSync;
+
+            // Client is strictly locked to its assigned P2 crew member
+            if (net.Role == Network.NetworkRole.Client && !string.IsNullOrEmpty(sync.AssignedLocalCrewId))
+            {
+                if (becomes == null || becomes.strID != sync.AssignedLocalCrewId)
+                {
+                    return false;
+                }
+            }
+
+            // Host cannot switch control to the Client's assigned remote crew member
+            if (net.Role == Network.NetworkRole.Host && !string.IsNullOrEmpty(sync.AssignedRemoteCrewId))
+            {
+                if (becomes == null || becomes.strID == sync.AssignedRemoteCrewId)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Prevents local Pathfinder from snapping/fighting network-interpolated movement on remote-controlled crew.
     /// </summary>
     [HarmonyPatch(typeof(Pathfinder), nameof(Pathfinder.UpdateManual))]
