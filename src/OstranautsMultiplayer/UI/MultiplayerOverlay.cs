@@ -10,7 +10,7 @@ namespace OstranautsMultiplayer.UI
     {
         private bool _visible = true;
         private bool _wasTypingInOverlay;
-        private Rect _windowRect = new Rect(20, 20, 400, 620);
+        private Rect _windowRect = new Rect(20, 20, 410, 680);
         private string _hostIp = "127.0.0.1";
         private string _portText = NetworkManager.DefaultPort.ToString();
         private string _chatInput = string.Empty;
@@ -151,6 +151,30 @@ namespace OstranautsMultiplayer.UI
                     net.Shutdown();
             }
             GUILayout.EndHorizontal();
+
+            // Save Sync (v0.6.0)
+            var saveSync = Plugin.Instance.SaveSync;
+            if (saveSync != null)
+            {
+                GUILayout.Space(6);
+                if (net.Role == NetworkRole.Host)
+                {
+                    saveSync.AutoSendSaveOnConnect = GUILayout.Toggle(
+                        saveSync.AutoSendSaveOnConnect,
+                        "Auto-enviar Save quando Cliente conectar"
+                    );
+                    GUI.enabled = net.IsConnected && !saveSync.IsTransferring && CrewSim.objInstance != null;
+                    if (GUILayout.Button("Enviar Save Atual para o Cliente"))
+                    {
+                        saveSync.SendCurrentSaveToClient();
+                    }
+                    GUI.enabled = true;
+                }
+                if (!string.IsNullOrEmpty(saveSync.StatusText))
+                {
+                    GUILayout.Label($"Save Sync: {saveSync.StatusText}");
+                }
+            }
 
             GUILayout.Space(8);
             var crewList = CrewSyncManager.GetControllableCrew();

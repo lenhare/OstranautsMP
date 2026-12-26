@@ -87,6 +87,16 @@ New-Item -ItemType Directory -Path "$workshopDir\BepInEx_Plugin" -Force | Out-Nu
 Copy-Item $modDll "$workshopDir\BepInEx_Plugin\OstranautsMultiplayer.dll" -Force
 New-CoverImage "$workshopDir\preview.png" 512
 
+# Preserve existing strWorkshopID if already published to Steam Workshop
+$existingWorkshopId = "3863331372"
+$existingModInfoPath = Join-Path $workshopDir "mod_info.json"
+if (Test-Path $existingModInfoPath) {
+    $rawInfo = Get-Content $existingModInfoPath -Raw
+    if ($rawInfo -match '"strWorkshopID"\s*:\s*"(\d+)"') {
+        $existingWorkshopId = $Matches[1]
+    }
+}
+
 $modInfo = @"
 [
   {
@@ -95,7 +105,8 @@ $modInfo = @"
     "strModURL" : "https://github.com/lenhare/OstranautsMP",
     "strGameVersion" : "1.1.0.13",
     "strModVersion"  : "$Version",
-    "strNotes"       : "EARLY WIP CO-OP MULTIPLAYER MOD (Open Source / MIT). IMPORTANT: Ostranauts Workshop only loads JSON data mods natively — to run this C# code mod, install BepInEx 5 (win_x64) and copy BepInEx_Plugin/OstranautsMultiplayer.dll into Ostranauts/BepInEx/plugins/. Press F9 in-game for the Host/Join menu. Full source, roadmap, and contributions: https://github.com/lenhare/OstranautsMP"
+    "strNotes"       : "EARLY WIP CO-OP MULTIPLAYER MOD (Open Source / MIT). IMPORTANT: Ostranauts Workshop only loads JSON data mods natively — to run this C# code mod, install BepInEx 5 (win_x64) and copy BepInEx_Plugin/OstranautsMultiplayer.dll into Ostranauts/BepInEx/plugins/. Press F9 in-game for the Host/Join menu. Full source, roadmap, and contributions: https://github.com/lenhare/OstranautsMP",
+    "strWorkshopID"  : "$existingWorkshopId"
   }
 ]
 "@

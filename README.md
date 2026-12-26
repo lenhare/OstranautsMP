@@ -2,7 +2,7 @@
 
 An open-source **co-op multiplayer mod** for **Ostranauts** (Unity 6 Mono / BepInEx 5 + Harmony).
 
-> **Status:** Early playable prototype (`v0.5.6`). Two players can connect over LAN/IP (or locally via two game instances), control separate crew members in real time on the same ship or across loaded ships, chat, open doors, and drop/pick up/exchange items.
+> **Status:** Early playable prototype (`v0.6.0`). Two players can connect over LAN/IP (or locally via two game instances), automatically sync the Host's save to the Client, control separate crew members in real time on the same ship or across loaded ships, chat, open doors, and drop/pick up/exchange items.
 >
 > **Open to everyone:** Fork, open issues, submit PRs, and help push Ostranauts multiplayer forward!
 
@@ -24,6 +24,9 @@ An open-source **co-op multiplayer mod** for **Ostranauts** (Unity 6 Mono / BepI
   - Synchronizes floor drops (`GUIInventoryItem.MoveToGround`, `PlaceOnGround`, `CondOwner.DropCO`), equipment slotting (`Slot.AddCO`), and container/pocket placement (`Container.AddCOSimple`).
   - Automatically spawns missing starter items on the remote peer with matching IDs using `DataHandler.GetCondOwner(strCODef, id)`.
 - **In-Game Overlay (`F9`):** Host/Join UI, crew list, P2 spawner, live queue/sync diagnostics, feature toggles, and in-game chat (with `CrewSim.Typing` keyboard lock so typing doesn't trigger game shortcuts).
+- **Automatic Save / Join-in-Progress Sync (`v0.6.0`):**
+  - Host can snapshot the live game (`OstranautsMP_HostSync`) and stream the `.zip` in 64 KB TCP chunks to the Client (manually or automatically on connect).
+  - Client writes the save to disk (`OstranautsMP_ClientSync`), auto-loads it via `LoadManager.OnLoadSelectedSave` (works from the Main Menu or in-game!), notifies the Host when loaded, and automatically receives `MP_Player2`.
 - **Developer Workflow:**
   - Multi-instance local testing support (`OstranautsMultiInstance` plugin + `Application.runInBackground = true`).
   - Hot-reload with **BepInEx ScriptEngine (`F6`)** — rebuild and reload without restarting the game.
@@ -33,7 +36,7 @@ An open-source **co-op multiplayer mod** for **Ostranauts** (Unity 6 Mono / BepI
 
 ## Planned / Roadmap
 
-- [ ] **Automatic Save / Join-in-Progress Sync:** Transfer the Host's current save archive to the Client on connect so friends don't need to share the save folder manually.
+- [x] **Automatic Save / Join-in-Progress Sync:** Transfer the Host's current save archive to the Client on connect so friends don't need to share the save folder manually. *(Added in v0.6.0!)*
 - [ ] **Ship Navigation & Console Sync (`NavStation`):** Synchronize piloting controls, RCS/torch thrust, orbital coordinates, and docking state so one player can pilot while the other repairs/walks inside.
 - [ ] **Construction, Deconstruction & Ship Systems:** Synchronize installing/uninstalling walls, floors, conduits, batteries, switches, and ship power/atmosphere state.
 - [ ] **Steam P2P / Lobbies Transport:** Leverage the `com.rlabrecque.steamworks.net.dll` already bundled with Ostranauts for seamless Steam friend invites with zero port forwarding.

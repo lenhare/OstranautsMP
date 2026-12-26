@@ -11,7 +11,11 @@ namespace OstranautsMultiplayer.Network
         SpawnCrew = 5,
         TimeState = 6,
         InteractionOrder = 7,
-        ItemTransfer = 8
+        ItemTransfer = 8,
+        SaveTransferStart = 9,
+        SaveTransferChunk = 10,
+        SaveTransferEnd = 11,
+        SaveLoadedReady = 12
     }
 
     [Serializable]
@@ -112,5 +116,34 @@ namespace OstranautsMultiplayer.Network
         public float LocalX { get; set; }
         public float LocalY { get; set; }
         public float LocalZ { get; set; }
+    }
+
+    [Serializable]
+    public class SaveTransferStartPacket
+    {
+        public string SaveName { get; set; }
+        public long TotalBytes { get; set; }
+        public int TotalChunks { get; set; }
+        public string SaveInfoJson { get; set; }
+    }
+
+    [Serializable]
+    public class SaveTransferChunkPacket
+    {
+        public int ChunkIndex { get; set; }
+        public string DataBase64 { get; set; }
+    }
+
+    [Serializable]
+    public class SaveTransferEndPacket
+    {
+        public string SaveName { get; set; }
+        public long TotalBytes { get; set; }
+    }
+
+    [Serializable]
+    public class SaveLoadedReadyPacket
+    {
+        public string PlayerName { get; set; }
     }
 }

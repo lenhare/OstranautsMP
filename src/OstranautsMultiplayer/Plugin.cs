@@ -13,7 +13,7 @@ namespace OstranautsMultiplayer
     {
         public const string PluginGuid = "com.ostranauts.multiplayer";
         public const string PluginName = "Ostranauts Multiplayer";
-        public const string PluginVersion = "0.5.6";
+        public const string PluginVersion = "0.6.0";
 
         public static Plugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }
@@ -23,6 +23,7 @@ namespace OstranautsMultiplayer
         public TimeSyncManager TimeSync { get; private set; }
         public InteractionSyncManager InteractionSync { get; private set; }
         public InventorySyncManager InventorySync { get; private set; }
+        public SaveSyncManager SaveSync { get; private set; }
 
         private Harmony _harmony;
         private GameObject _runtimeHost;
@@ -47,6 +48,7 @@ namespace OstranautsMultiplayer
             TimeSync = _runtimeHost.AddComponent<TimeSyncManager>();
             InteractionSync = _runtimeHost.AddComponent<InteractionSyncManager>();
             InventorySync = _runtimeHost.AddComponent<InventorySyncManager>();
+            SaveSync = _runtimeHost.AddComponent<SaveSyncManager>();
             _runtimeHost.AddComponent<MultiplayerOverlay>();
 
             Log.LogInfo($"{PluginName} v{PluginVersion} initialized! Press F9 in-game to open the Multiplayer menu.");

@@ -47,6 +47,7 @@ namespace OstranautsMultiplayer.Tests
             RunTest("ScriptEngine: Mono.Cecil ReadModule with ReadSymbols=true", TestMonoCecilReadsSymbols);
             RunTest("Harmony: All [HarmonyPatch] targets exist in Assembly-CSharp", TestHarmonyPatchTargets);
             RunTest("Plugin: OnDestroy cleans up runtime & Harmony", TestPluginOnDestroyExists);
+            RunTest("SaveSync: LoadManager reflection targets exist in Assembly-CSharp", TestSaveSyncTargets);
             RunTest("InteractionSync: Filters internal/encounter/system interactions", TestInteractionFiltering);
             RunTest("Network: TCP length-prefixed packet round-trip for all PacketTypes", TestTcpPacketRoundTrip);
 
@@ -185,6 +186,18 @@ namespace OstranautsMultiplayer.Tests
             Assert(m != null, "Plugin.OnDestroy() must exist for clean ScriptEngine hot-reloads");
         }
 
+        private static void TestSaveSyncTargets()
+        {
+            var lm = typeof(Ostranauts.Core.LoadManager);
+            var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+            Assert(lm.GetMethod("SaveGame", flags, null, new[] { typeof(string), typeof(int), typeof(bool) }, null) != null,
+                "LoadManager.SaveGame(string, int, bool) not found");
+            Assert(lm.GetMethod("LoadSaveInfos", flags) != null,
+                "LoadManager.LoadSaveInfos() not found");
+            Assert(lm.GetMethod("OnLoadSelectedSave", flags, null, new[] { typeof(Ostranauts.Core.Models.SaveInfo) }, null) != null,
+                "LoadManager.OnLoadSelectedSave(SaveInfo) not found");
+        }
+
         private static void TestInteractionFiltering()
         {
             string[] mustIgnore =
@@ -246,6 +259,10 @@ namespace OstranautsMultiplayer.Tests
                     MakeEnv(PacketType.TimeState, new TimeStatePacket { IsPaused = true, TimeScale = 4f }),
                     MakeEnv(PacketType.InteractionOrder, new InteractionOrderPacket { ActorCrewId = "Hao Wu", TargetId = "door-1", InteractionName = "MSPortalOpenStart", IsInsert = true }),
                     MakeEnv(PacketType.ItemTransfer, new ItemTransferPacket { Action = ItemTransferAction.SlotAdd, ItemId = "helmet-1", ItemName = "EVA Helmet", TargetOwnerId = "MP_Player2", SlotName = "Head", ShipRegId = "OKLG" }),
+                    MakeEnv(PacketType.SaveTransferStart, new SaveTransferStartPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024, TotalChunks = 1, SaveInfoJson = "[]" }),
+                    MakeEnv(PacketType.SaveTransferChunk, new SaveTransferChunkPacket { ChunkIndex = 0, DataBase64 = Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }) }),
+                    MakeEnv(PacketType.SaveTransferEnd, new SaveTransferEndPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024 }),
+                    MakeEnv(PacketType.SaveLoadedReady, new SaveLoadedReadyPacket { PlayerName = "P2" }),
                     MakeEnv(PacketType.ChatMessage, new ChatMessagePacket { Sender = "P1", Text = "olá mundo!" })
                 };
 
