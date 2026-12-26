@@ -12,7 +12,9 @@ namespace OstranautsMultiplayer.Patches
     {
         private static void Postfix(Slot __instance, CondOwner coAdd, CondOwner __result)
         {
-            if (__result == null || coAdd == null) return;
+            // In Ostranauts, Slot.AddCO returns null (no remainder) on SUCCESS, and returns coAdd on FAILURE!
+            if (__result != null || coAdd == null || __instance == null) return;
+            if (__instance.GetCORef(coAdd) == null) return;
             if (InventorySyncManager.IsApplyingRemoteTransfer) return;
             if (Plugin.Instance == null || Plugin.Instance.InventorySync == null) return;
 
