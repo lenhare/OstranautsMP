@@ -1,0 +1,372 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Ostranauts.Inventory;
+using OstranautsMultiplayer.Network;
+using UnityEngine;
+
+namespace OstranautsMultiplayer.Sync
+{
+    /// <summary>
+    /// Phase 3: Synchronizes item pickups, equipment slotting, container placement, and floor drops.
+    /// </summary>
+    public class InventorySyncManager : MonoBehaviour
+    {
+        public static bool IsApplyingRemoteTransfer { get; private set; }
+        public bool Enabled { get; set; } = true;
+        public string LastSyncedTransfer { get; private set; } = "-";
+
+        private readonly Dictionary<string, float> _recentSent = new Dictionary<string, float>();
+        private const float DuplicateWindowSeconds = 0.25f;
+
+        private void Start()
+        {
+            Plugin.Instance.Network.OnPacketReceived += HandlePacket;
+        }
+
+        private static bool IsIgnoredItemOrContainer(CondOwner co, string extraName = null)
+        {
+            if (co != null)
+            {
+                string n = co.strName ?? string.Empty;
+                string fn = co.FriendlyName ?? string.Empty;
+                if (n.StartsWith("Social", StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("ItmSocial", StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("STK", StringComparison.OrdinalIgnoreCase)
+                    || fn.Equals("Social Moves", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            if (!string.IsNullOrEmpty(extraName) && extraName.IndexOf("Social", StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+            return false;
+        }
+
+        public static CondOwner GetRootOwner(CondOwner co)
+        {
+            if (co == null) return null;
+            var current = co;
+            for (int depth = 0; depth < 12; depth++)
+            {
+                var parent = current.objCOParent;
+                if (parent == null)
+                {
+                    var slotParent = current.GetSlotParent();
+                    if (slotParent != null)
+                        parent = slotParent.GetOutermostCO();
+                }
+                if (parent == null || parent == current)
+                    break;
+                current = parent;
+            }
+            return current;
+        }
+
+        public void BroadcastSlotAdd(Slot slot, CondOwner item)
+        {
+            if (!CanBroadcast(item) || slot == null) return;
+            if (IsIgnoredItemOrContainer(item, slot.strName)) return;
+            var owner = slot.GetOutermostCO();
+            if (owner == null) return;
+            var root = GetRootOwner(owner);
+
+            var pkt = new ItemTransferPacket
+            {
+                Action = ItemTransferAction.SlotAdd,
+                ItemId = item.strID,
+                ItemTemplateName = !string.IsNullOrEmpty(item.strCODef) ? item.strCODef : item.strName,
+                ItemName = item.FriendlyName ?? item.strName,
+                TargetOwnerId = owner.strID,
+                RootOwnerId = root != null ? root.strID : owner.strID,
+                SlotName = slot.strName,
+                ShipRegId = owner.ship != null ? owner.ship.strRegID : string.Empty
+            };
+
+            SendTransfer(pkt, $"Equipou/Pegou {pkt.ItemName} -> {slot.strName}");
+        }
+
+        public void BroadcastContainerAdd(Container container, CondOwner item, PairXY pairXY)
+        {
+            if (!CanBroadcast(item) || container == null || container.CO == null) return;
+            if (IsIgnoredItemOrContainer(item) || IsIgnoredItemOrContainer(container.CO)) return;
+            var root = GetRootOwner(container.CO);
+
+            var pkt = new ItemTransferPacket
+            {
+                Action = ItemTransferAction.ContainerAdd,
+                ItemId = item.strID,
+                ItemTemplateName = !string.IsNullOrEmpty(item.strCODef) ? item.strCODef : item.strName,
+                ItemName = item.FriendlyName ?? item.strName,
+                TargetOwnerId = container.CO.strID,
+                RootOwnerId = root != null ? root.strID : container.CO.strID,
+                GridX = pairXY.x,
+                GridY = pairXY.y,
+                ShipRegId = container.CO.ship != null ? container.CO.ship.strRegID : string.Empty
+            };
+
+            SendTransfer(pkt, $"Guardou {pkt.ItemName} em {container.CO.FriendlyName ?? container.CO.strName}");
+        }
+
+        public void BroadcastDropToFloor(CondOwner dropper, CondOwner item)
+        {
+            if (!CanBroadcast(item) || dropper == null) return;
+            if (IsIgnoredItemOrContainer(item)) return;
+
+            var pos = item.transform.localPosition;
+            var pkt = new ItemTransferPacket
+            {
+                Action = ItemTransferAction.DropToFloor,
+                ItemId = item.strID,
+                ItemTemplateName = !string.IsNullOrEmpty(item.strCODef) ? item.strCODef : item.strName,
+                ItemName = item.FriendlyName ?? item.strName,
+                TargetOwnerId = dropper.strID,
+                ShipRegId = item.ship != null ? item.ship.strRegID : (dropper.ship != null ? dropper.ship.strRegID : string.Empty),
+                LocalX = pos.x,
+                LocalY = pos.y,
+                LocalZ = pos.z
+            };
+
+            SendTransfer(pkt, $"Soltou {pkt.ItemName} no chão");
+        }
+
+        private bool CanBroadcast(CondOwner item)
+        {
+            if (!Enabled || IsApplyingRemoteTransfer) return false;
+            if (CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading) return false;
+            var net = Plugin.Instance.Network;
+            if (net == null || !net.IsConnected) return false;
+            if (item == null || string.IsNullOrEmpty(item.strID)) return false;
+            return true;
+        }
+
+        private void SendTransfer(ItemTransferPacket pkt, string summary)
+        {
+            string dedupeKey = $"{pkt.Action}|{pkt.ItemId}|{pkt.TargetOwnerId}|{pkt.SlotName}|{pkt.GridX},{pkt.GridY}";
+            float now = Time.unscaledTime;
+            if (_recentSent.TryGetValue(dedupeKey, out float lastSent) && (now - lastSent) < DuplicateWindowSeconds)
+                return;
+            _recentSent[dedupeKey] = now;
+
+            Plugin.Instance.Network.Send(PacketType.ItemTransfer, pkt);
+            LastSyncedTransfer = $"Enviou: {summary}";
+            Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer} (ItemID={pkt.ItemId})");
+        }
+
+        private void HandlePacket(NetEnvelope env)
+        {
+            if (!Enabled || env.Type != PacketType.ItemTransfer) return;
+            if (CrewSim.objInstance == null) return;
+
+            var pkt = JsonConvert.DeserializeObject<ItemTransferPacket>(env.Payload);
+            if (pkt == null || string.IsNullOrEmpty(pkt.ItemId)) return;
+
+            var item = FindCOByIdGlobal(pkt.ItemId, pkt.ShipRegId);
+            if (item == null && !string.IsNullOrEmpty(pkt.ItemTemplateName))
+            {
+                // Item didn't exist on this peer yet (e.g., starter item on spawned P2) -> spawn with matching ID!
+                try
+                {
+                    item = DataHandler.GetCondOwner(pkt.ItemTemplateName, pkt.ItemId);
+                    if (item != null)
+                    {
+                        Plugin.Log.LogInfo($"[InventorySync] Spawnou item faltante '{pkt.ItemTemplateName}' (ID={pkt.ItemId})");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"[InventorySync] Falha ao spawnar '{pkt.ItemTemplateName}': {ex.Message}");
+                }
+            }
+
+            if (item == null)
+            {
+                Plugin.Log.LogWarning($"[InventorySync] Item não encontrado: {pkt.ItemName} ({pkt.ItemId})");
+                return;
+            }
+
+            try
+            {
+                IsApplyingRemoteTransfer = true;
+                switch (pkt.Action)
+                {
+                    case ItemTransferAction.SlotAdd:
+                        ApplySlotAdd(item, pkt);
+                        break;
+                    case ItemTransferAction.ContainerAdd:
+                        ApplyContainerAdd(item, pkt);
+                        break;
+                    case ItemTransferAction.DropToFloor:
+                        ApplyDropToFloor(item, pkt);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.LogError($"[InventorySync] Erro aplicando {pkt.Action} para {pkt.ItemId}: {ex}");
+            }
+            finally
+            {
+                IsApplyingRemoteTransfer = false;
+            }
+        }
+
+        private void ApplySlotAdd(CondOwner item, ItemTransferPacket pkt)
+        {
+            var owner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId)
+                ?? FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
+            if (owner == null) return;
+
+            var slots = owner.GetSlots(true, default);
+            Slot targetSlot = null;
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    if (slots[i] != null && slots[i].strName == pkt.SlotName)
+                    {
+                        targetSlot = slots[i];
+                        break;
+                    }
+                }
+            }
+
+            if (targetSlot != null)
+            {
+                if (item.ship != null) item.ship.RemoveCO(item, true);
+                item.RemoveFromCurrentHome(true);
+                targetSlot.AddCO(item, true, true, true);
+                if (CrewSyncManager.IsRemoteControlled(owner))
+                    owner.AICancelAll(null);
+                owner.RefreshAnim();
+                LastSyncedTransfer = $"Recebeu: {pkt.ItemName} -> {pkt.SlotName}";
+                Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer}");
+            }
+            else
+            {
+                // Fallback: add directly to owner CO
+                if (item.ship != null) item.ship.RemoveCO(item, true);
+                item.RemoveFromCurrentHome(true);
+                owner.AddCO(item, true, true, true);
+                if (CrewSyncManager.IsRemoteControlled(owner))
+                    owner.AICancelAll(null);
+                owner.RefreshAnim();
+                LastSyncedTransfer = $"Recebeu: {pkt.ItemName} -> {owner.FriendlyName ?? owner.strName}";
+            }
+        }
+
+        private void ApplyContainerAdd(CondOwner item, ItemTransferPacket pkt)
+        {
+            var containerOwner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId);
+            if (containerOwner != null && containerOwner.objContainer != null)
+            {
+                if (item.ship != null) item.ship.RemoveCO(item, true);
+                item.RemoveFromCurrentHome(true);
+                containerOwner.objContainer.AddCOSimple(item, new PairXY(pkt.GridX, pkt.GridY));
+                item.transform.SetParent(containerOwner.transform, false);
+                item.transform.localPosition = Vector3.zero;
+                item.Visible = false;
+                item.gameObject.SetActive(false);
+                if (GUIInventory.instance != null && GUIInventory.instance.IsOpen)
+                {
+                    GUIInventory.instance.RemoveAndDestroy(item.strID);
+                }
+                LastSyncedTransfer = $"Recebeu: {pkt.ItemName} -> {containerOwner.FriendlyName ?? containerOwner.strName}";
+                Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer}");
+                return;
+            }
+
+            // Fallback when pocket/container GUID differs (e.g., P2's starter clothing pocket):
+            // remove item from floor and place it into the RootOwner (P2/P1) so it disappears from the floor cleanly!
+            var rootOwner = FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
+            if (rootOwner != null)
+            {
+                if (item.ship != null) item.ship.RemoveCO(item, true);
+                item.RemoveFromCurrentHome(true);
+                item.Visible = false;
+                item.gameObject.SetActive(false);
+                rootOwner.AddCO(item, false, true, true);
+                if (CrewSyncManager.IsRemoteControlled(rootOwner))
+                    rootOwner.AICancelAll(null);
+                rootOwner.RefreshAnim();
+                LastSyncedTransfer = $"Recebeu: {pkt.ItemName} -> {rootOwner.FriendlyName ?? rootOwner.strName}";
+                Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer} (fallback RootOwner)");
+            }
+        }
+
+        private void ApplyDropToFloor(CondOwner item, ItemTransferPacket pkt)
+        {
+            Ship targetShip = !string.IsNullOrEmpty(pkt.ShipRegId)
+                ? CrewSim.GetLoadedShipByRegId(pkt.ShipRegId)
+                : null;
+
+            if (targetShip == null)
+            {
+                var dropper = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId);
+                targetShip = dropper != null ? dropper.ship : (CrewSyncManager.GetLocalControlledCrew()?.ship);
+            }
+
+            // Follow the exact sequence from GUIInventoryItem.MoveToGround:
+            // 1. Remove from current container/slot/ship
+            // 2. Make visible & active
+            // 3. Position at exact world coordinates on targetShip BEFORE Ship.AddCO so Ship registers it on the right tile
+            // 4. AddCO to targetShip
+            item.RemoveFromCurrentHome(true);
+            item.gameObject.SetActive(true);
+            item.Visible = true;
+
+            var localPos = new Vector3(pkt.LocalX, pkt.LocalY, pkt.LocalZ);
+            if (targetShip != null && targetShip.ShipCO != null)
+            {
+                item.transform.SetParent(targetShip.ShipCO.transform, false);
+                item.transform.localPosition = localPos;
+                targetShip.AddCO(item, false);
+                // Re-apply exact localPosition in case AddCO nudged it
+                item.transform.localPosition = localPos;
+            }
+            else
+            {
+                item.transform.localPosition = localPos;
+            }
+
+            item.Visible = true;
+            var dropperCo = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId);
+            if (dropperCo != null)
+            {
+                if (CrewSyncManager.IsRemoteControlled(dropperCo))
+                    dropperCo.AICancelAll(null);
+                dropperCo.RefreshAnim();
+            }
+            LastSyncedTransfer = $"Recebeu: Soltou {pkt.ItemName} ({pkt.LocalX:0.0},{pkt.LocalY:0.0})";
+            Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer} em {targetShip?.strRegID}");
+        }
+
+        public static CondOwner FindCOByIdGlobal(string coId, string preferredShipRegId = null)
+        {
+            if (string.IsNullOrEmpty(coId)) return null;
+
+            if (DataHandler.mapCOs != null && DataHandler.mapCOs.TryGetValue(coId, out var fromMap) && fromMap != null)
+                return fromMap;
+
+            var crew = CrewSyncManager.FindCrewById(coId);
+            if (crew != null) return crew;
+
+            if (!string.IsNullOrEmpty(preferredShipRegId))
+            {
+                var ship = CrewSim.GetLoadedShipByRegId(preferredShipRegId);
+                var found = ship != null ? ship.GetCOByID(coId) : null;
+                if (found != null) return found;
+            }
+
+            var ships = CrewSim.GetAllLoadedShips();
+            if (ships != null)
+            {
+                for (int i = 0; i < ships.Count; i++)
+                {
+                    var found = ships[i] != null ? ships[i].GetCOByID(coId) : null;
+                    if (found != null) return found;
+                }
+            }
+
+            return null;
+        }
+    }
+}
