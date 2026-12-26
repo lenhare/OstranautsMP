@@ -253,6 +253,10 @@ namespace OstranautsMultiplayer.Tests
                 "Real held items must NOT be ignored by InventorySyncManager");
             Assert(!InventorySyncManager.IsIgnoredNameOrSlot("ItmHelmetEVA01", "EVA Helmet", "EVA Helmet", "helmet"),
                 "Real equipment items must NOT be ignored by InventorySyncManager");
+
+            var slotsCoUs = typeof(Slots).GetField("coUs", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert(slotsCoUs != null && slotsCoUs.FieldType == typeof(CondOwner),
+                "Slots.coUs field must exist on Assembly-CSharp Slots type for accurate slot owner resolution");
         }
 
         private static void TestLocalization()

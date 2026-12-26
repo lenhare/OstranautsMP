@@ -32,7 +32,7 @@ namespace OstranautsMultiplayer.Patches
             }
             if (!directlyInSlot) return;
 
-            var owner = __instance.GetOutermostCO();
+            var owner = InventorySyncManager.GetSlotOwner(__instance, coAdd);
             var rootOwner = InventorySyncManager.GetRootOwner(owner);
             var localCrew = CrewSyncManager.GetLocalControlledCrew();
             bool isLocalAction = (localCrew != null && (owner == localCrew || rootOwner == localCrew))
@@ -60,7 +60,7 @@ namespace OstranautsMultiplayer.Patches
             var slot = __instance.GetSlot(strSlot);
             if (slot == null) return;
 
-            var owner = slot.GetOutermostCO();
+            var owner = InventorySyncManager.GetSlotOwner(slot, co);
             var rootOwner = InventorySyncManager.GetRootOwner(owner);
             var localCrew = CrewSyncManager.GetLocalControlledCrew();
             bool isLocalAction = (localCrew != null && (owner == localCrew || rootOwner == localCrew))

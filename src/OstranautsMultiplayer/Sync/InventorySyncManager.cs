@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Newtonsoft.Json;
 using Ostranauts.Inventory;
 using OstranautsMultiplayer.Network;
@@ -67,6 +68,31 @@ namespace OstranautsMultiplayer.Sync
                 extraName);
         }
 
+        private static FieldInfo _slotsCoUsField;
+        private static bool _slotsCoUsResolved;
+
+        public static CondOwner GetSlotOwner(Slot slot, CondOwner item = null)
+        {
+            if (slot != null && slot.compSlots != null)
+            {
+                if (!_slotsCoUsResolved)
+                {
+                    _slotsCoUsResolved = true;
+                    _slotsCoUsField = typeof(Slots).GetField("coUs", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                }
+                if (_slotsCoUsField != null)
+                {
+                    var coUs = _slotsCoUsField.GetValue(slot.compSlots) as CondOwner;
+                    if (coUs != null && coUs != item) return coUs;
+                }
+                var comp = slot.compSlots.GetComponent<CondOwner>();
+                if (comp != null && comp != item) return comp;
+            }
+            if (item != null && item.objCOParent != null && item.objCOParent != item)
+                return item.objCOParent;
+            return null;
+        }
+
         public static CondOwner GetRootOwner(CondOwner co)
         {
             if (co == null) return null;
@@ -78,7 +104,7 @@ namespace OstranautsMultiplayer.Sync
                 {
                     var slotParent = current.GetSlotParent();
                     if (slotParent != null)
-                        parent = slotParent.GetOutermostCO();
+                        parent = GetSlotOwner(slotParent, current);
                 }
                 if (parent == null || parent == current)
                     break;
@@ -91,8 +117,8 @@ namespace OstranautsMultiplayer.Sync
         {
             if (!CanBroadcast(item) || slot == null) return;
             if (IsIgnoredItemOrContainer(item, slot.strName)) return;
-            var owner = slot.GetOutermostCO();
-            if (owner == null) return;
+            var owner = GetSlotOwner(slot, item);
+            if (owner == null || owner == item) return;
             var root = GetRootOwner(owner);
 
             var pkt = new ItemTransferPacket
@@ -238,8 +264,9 @@ namespace OstranautsMultiplayer.Sync
 
         private void ApplySlotAdd(CondOwner item, ItemTransferPacket pkt)
         {
-            var owner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId)
-                ?? FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
+            var owner = FindCOByIdGlobal(pkt.TargetOwnerId, pkt.ShipRegId);
+            if (owner == null || owner == item)
+                owner = FindCOByIdGlobal(pkt.RootOwnerId, pkt.ShipRegId);
             if (owner == null || owner == item) return;
 
             var slots = owner.GetSlots(true, default);
