@@ -217,7 +217,6 @@ namespace OstranautsMultiplayer.Sync
 
                 if (!string.IsNullOrEmpty(crewName))
                 {
-                    newCrew.Rename(crewName);
                     newCrew.strNameFriendly = crewName;
                     if (newCrew.Crew != null)
                         newCrew.Crew.strNameGiven = crewName;
@@ -338,7 +337,18 @@ namespace OstranautsMultiplayer.Sync
 
         private void HandleSpawnCrew(SpawnCrewPacket pkt)
         {
-            if (pkt == null || string.IsNullOrEmpty(pkt.CrewId) || CrewSim.objInstance == null) return;
+            if (pkt == null || string.IsNullOrEmpty(pkt.CrewId)) return;
+
+            if (pkt.AssignToClient)
+            {
+                AssignedLocalCrewId = pkt.CrewId;
+            }
+
+            if (CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading)
+            {
+                // Save is still loading; Update() will switch to AssignedLocalCrewId once FinishedLoading is true
+                return;
+            }
 
             var co = FindCrewById(pkt.CrewId);
             if (co == null)
@@ -357,7 +367,6 @@ namespace OstranautsMultiplayer.Sync
                 // Ensure existing P2 matches Host's name and appearance too
                 if (!string.IsNullOrEmpty(pkt.CrewName))
                 {
-                    co.Rename(pkt.CrewName);
                     co.strNameFriendly = pkt.CrewName;
                     if (co.Crew != null) co.Crew.strNameGiven = pkt.CrewName;
                 }
@@ -377,7 +386,9 @@ namespace OstranautsMultiplayer.Sync
 
         private void TrySwitchLocalControl(string crewId)
         {
-            if (CrewSim.objInstance == null) return;
+            if (CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading) return;
+            if (CrewSim.coPlayer == null) return;
+
             var target = FindCrewById(crewId);
             var currentLocal = GetLocalControlledCrew();
             if (target != null && currentLocal != target)
@@ -393,8 +404,15 @@ namespace OstranautsMultiplayer.Sync
                 ConfigureAsPlayerControlled(target);
                 target.AICancelAll(null);
                 Plugin.Log.LogInfo($"Trocando controle local para tripulante {target.FriendlyName} ({crewId})");
-                CrewSim.objInstance.CycleCrew(target);
-                CrewSim.AIManual(true);
+                try
+                {
+                    CrewSim.objInstance.CycleCrew(target);
+                    CrewSim.AIManual(true);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.LogWarning($"CycleCrew adiado (cena ainda inicializando): {ex.Message}");
+                }
             }
         }
 
@@ -412,7 +430,7 @@ namespace OstranautsMultiplayer.Sync
                 Application.runInBackground = true;
 
             var net = Plugin.Instance.Network;
-            if (net == null || !net.IsConnected || CrewSim.objInstance == null) return;
+            if (net == null || !net.IsConnected || CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading) return;
 
             // If an in-game event/dialogue switched the Client away from its assigned P2 crew, switch back cleanly.
             if (net.Role == NetworkRole.Client && !string.IsNullOrEmpty(AssignedLocalCrewId))
@@ -445,7 +463,7 @@ namespace OstranautsMultiplayer.Sync
         private void LateUpdate()
         {
             var net = Plugin.Instance.Network;
-            if (net == null || !net.IsConnected || CrewSim.objInstance == null) return;
+            if (net == null || !net.IsConnected || CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading) return;
 
             ApplyRemoteCrewStates();
         }
