@@ -41,8 +41,15 @@ namespace OstranautsMultiplayer.Patches
     [HarmonyPatch(typeof(Ship), nameof(Ship.AddCO), new[] { typeof(CondOwner), typeof(bool) })]
     public static class ShipAddCOPartPatch
     {
-        private static void Postfix(Ship __instance, CondOwner objICO, bool bTiles)
+        private static void Prefix(Ship __instance, CondOwner objICO, out bool __state)
         {
+            // Remember if objICO was already on this ship (e.g., door state refresh) to avoid redundant SpawnPart broadcasts
+            __state = __instance != null && objICO != null && objICO.ship == __instance;
+        }
+
+        private static void Postfix(Ship __instance, CondOwner objICO, bool bTiles, bool __state)
+        {
+            if (__state) return;
             if (__instance == null || objICO == null) return;
             if (ConstructionSyncManager.IsApplyingRemote || InventorySyncManager.IsApplyingRemoteTransfer || InventorySyncManager.SuppressBroadcast)
                 return;

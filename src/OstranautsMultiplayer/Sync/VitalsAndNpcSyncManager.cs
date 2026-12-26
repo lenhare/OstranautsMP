@@ -8,8 +8,8 @@ using UnityEngine;
 namespace OstranautsMultiplayer.Sync
 {
     /// <summary>
-    /// Phase 5 (v0.7.2): Synchronizes player vitals (KO, death, key physiological conditions)
-    /// and Host-authoritative NPC positions/animations/life states on active player ships/stations.
+    /// Phase 5 (v0.7.3): Synchronizes player KO/death transitions (event-driven, zero animation stutter)
+    /// and Host-authoritative nearby NPCs (within 16 tiles of players, delta-filtered at 5 Hz).
     /// </summary>
     public class VitalsAndNpcSyncManager : MonoBehaviour
     {
@@ -18,31 +18,21 @@ namespace OstranautsMultiplayer.Sync
         public bool SyncNpcsEnabled { get; set; } = true;
         public int SyncedNpcCount { get; private set; }
 
-        private const float VitalsSyncInterval = 1.0f;
-        private const float NpcSyncInterval = 0.10f; // 10 Hz
-        private const float NpcLerpSpeed = 12f;
-
-        private static readonly string[] TrackedVitalConditions =
-        {
-            "Unconscious",
-            "IsDead",
-            "StatBlood",
-            "StatOxygen",
-            "StatPain",
-            "StatSleep",
-            "StatFood",
-            "StatHydration"
-        };
+        private const float NpcSyncInterval = 0.20f; // 5 Hz (lightweight, zero stutter)
+        private const float NpcSyncRadiusSq = 16f * 16f; // Only NPCs within 16 tiles of P1 or P2
+        private const float NpcLerpSpeed = 10f;
 
         private static MethodInfo _koMethod;
         private static bool _koResolved;
 
-        private float _vitalsTimer;
         private float _npcTimer;
+        private bool _hasSentInitialVitals;
         private bool _lastLocalAlive = true;
         private bool _lastLocalUnconscious;
 
+        private readonly Dictionary<string, NpcStateData> _lastSentNpcs = new Dictionary<string, NpcStateData>();
         private readonly Dictionary<string, NpcStateData> _remoteNpcTargets = new Dictionary<string, NpcStateData>();
+        private readonly Dictionary<string, CondOwner> _remoteNpcCache = new Dictionary<string, CondOwner>();
         private static readonly HashSet<string> _hostControlledNpcIds = new HashSet<string>();
 
         public static bool IsHostControlledNpc(CondOwner co)
@@ -57,11 +47,7 @@ namespace OstranautsMultiplayer.Sync
             if (co == CrewSim.coPlayer || co.IsPlayerOrCrew || co.strID == CrewSyncManager.DefaultP2CrewId)
                 return false;
 
-            if (_hostControlledNpcIds.Contains(co.strID))
-                return true;
-
-            // On the Client, any non-player human/robot NPC on a loaded ship is Host-authoritative
-            return co.HasCond("IsHuman") || co.HasCond("IsRobot");
+            return _hostControlledNpcIds.Contains(co.strID);
         }
 
         private void Start()
@@ -70,8 +56,11 @@ namespace OstranautsMultiplayer.Sync
             net.OnPacketReceived += HandlePacket;
             net.OnDisconnected += _ =>
             {
+                _lastSentNpcs.Clear();
                 _remoteNpcTargets.Clear();
+                _remoteNpcCache.Clear();
                 _hostControlledNpcIds.Clear();
+                _hasSentInitialVitals = false;
                 SyncedNpcCount = 0;
             };
         }
@@ -82,7 +71,7 @@ namespace OstranautsMultiplayer.Sync
             if (net == null || !net.IsConnected || CrewSim.objInstance == null || !CrewSim.objInstance.FinishedLoading)
                 return;
 
-            // 1. Sync local player vitals (immediate on KO/Death transition, plus 1 Hz heartbeat)
+            // 1. Event-driven player vitals sync (only sends on KO / Death / Revive transitions)
             if (SyncVitalsEnabled)
             {
                 var localCrew = CrewSyncManager.GetLocalControlledCrew();
@@ -90,20 +79,17 @@ namespace OstranautsMultiplayer.Sync
                 {
                     bool alive = localCrew.bAlive;
                     bool unconscious = localCrew.HasCond("Unconscious");
-                    bool stateChanged = (alive != _lastLocalAlive) || (unconscious != _lastLocalUnconscious);
-
-                    _vitalsTimer += Time.unscaledDeltaTime;
-                    if (stateChanged || _vitalsTimer >= VitalsSyncInterval)
+                    if (!_hasSentInitialVitals || alive != _lastLocalAlive || unconscious != _lastLocalUnconscious)
                     {
-                        _vitalsTimer = 0f;
+                        _hasSentInitialVitals = true;
                         _lastLocalAlive = alive;
                         _lastLocalUnconscious = unconscious;
-                        SendLocalVitals(localCrew);
+                        SendLocalVitals(localCrew, alive, unconscious);
                     }
                 }
             }
 
-            // 2. Host broadcasts NPCs on ships occupied by players at 10 Hz
+            // 2. Host broadcasts nearby NPCs (within 16 tiles of P1 or P2) at 5 Hz with delta filtering
             if (SyncNpcsEnabled && net.Role == NetworkRole.Host)
             {
                 _npcTimer += Time.unscaledDeltaTime;
@@ -124,43 +110,31 @@ namespace OstranautsMultiplayer.Sync
             ApplyRemoteNpcStates();
         }
 
-        private void SendLocalVitals(CondOwner localCrew)
+        private void SendLocalVitals(CondOwner localCrew, bool alive, bool unconscious)
         {
-            var conds = new Dictionary<string, double>();
-            for (int i = 0; i < TrackedVitalConditions.Length; i++)
-            {
-                string c = TrackedVitalConditions[i];
-                double val = localCrew.GetCondAmount(c);
-                if (val > 0.0001 || c == "Unconscious" || c == "IsDead")
-                {
-                    conds[c] = val;
-                }
-            }
-
             var pkt = new CrewVitalsPacket
             {
                 CrewId = localCrew.strID,
-                IsAlive = localCrew.bAlive,
-                IsUnconscious = localCrew.HasCond("Unconscious"),
-                AnimStateId = localCrew.GetAnimState(),
-                Conditions = conds
+                IsAlive = alive,
+                IsUnconscious = unconscious,
+                AnimStateId = localCrew.GetAnimState()
             };
 
             Plugin.Instance.Network.Send(PacketType.CrewVitalsSync, pkt);
+            Plugin.Log.LogInfo($"[VitalsSync] Sent vitals for {localCrew.strID}: Alive={alive}, KO={unconscious}");
         }
 
         private void SendHostNpcBatch()
         {
-            var activeShips = new HashSet<Ship>();
             var p1 = CrewSim.coPlayer;
-            if (p1 != null && p1.ship != null) activeShips.Add(p1.ship);
-
             var sync = Plugin.Instance.CrewSync;
-            if (sync != null && !string.IsNullOrEmpty(sync.AssignedRemoteCrewId))
-            {
-                var p2 = CrewSyncManager.FindCrewById(sync.AssignedRemoteCrewId);
-                if (p2 != null && p2.ship != null) activeShips.Add(p2.ship);
-            }
+            CondOwner p2 = (sync != null && !string.IsNullOrEmpty(sync.AssignedRemoteCrewId))
+                ? CrewSyncManager.FindCrewById(sync.AssignedRemoteCrewId)
+                : null;
+
+            var activeShips = new HashSet<Ship>();
+            if (p1 != null && p1.ship != null) activeShips.Add(p1.ship);
+            if (p2 != null && p2.ship != null) activeShips.Add(p2.ship);
 
             if (activeShips.Count == 0)
             {
@@ -169,6 +143,8 @@ namespace OstranautsMultiplayer.Sync
             }
 
             var batch = new List<NpcStateData>();
+            int nearbyTotal = 0;
+
             foreach (var ship in activeShips)
             {
                 var people = ship.GetPeople(false);
@@ -178,25 +154,54 @@ namespace OstranautsMultiplayer.Sync
                 {
                     var co = people[i];
                     if (co == null || string.IsNullOrEmpty(co.strID)) continue;
-                    if (co == p1 || co.IsPlayerOrCrew || co.strID == CrewSyncManager.DefaultP2CrewId) continue;
-                    if (sync != null && co.strID == sync.AssignedRemoteCrewId) continue;
+                    if (co == p1 || co == p2 || co.IsPlayerOrCrew || co.strID == CrewSyncManager.DefaultP2CrewId) continue;
 
+                    // Only sync NPCs near P1 or P2 (prevents flooding network with 80+ distant station NPCs)
+                    bool nearPlayer = false;
                     var pos = co.transform.localPosition;
-                    batch.Add(new NpcStateData
+                    if (p1 != null && p1.ship == ship && (p1.transform.localPosition - pos).sqrMagnitude <= NpcSyncRadiusSq)
+                        nearPlayer = true;
+                    else if (p2 != null && p2.ship == ship && (p2.transform.localPosition - pos).sqrMagnitude <= NpcSyncRadiusSq)
+                        nearPlayer = true;
+
+                    if (!nearPlayer) continue;
+                    nearbyTotal++;
+
+                    float rotZ = co.transform.localEulerAngles.z;
+                    int anim = co.GetAnimState();
+                    bool alive = co.bAlive;
+                    bool ko = co.HasCond("Unconscious");
+
+                    // Delta check: skip unchanged stationary NPCs
+                    if (_lastSentNpcs.TryGetValue(co.strID, out var prev)
+                        && prev.ShipRegId == ship.strRegID
+                        && Mathf.Abs(prev.LocalX - pos.x) < 0.05f
+                        && Mathf.Abs(prev.LocalY - pos.y) < 0.05f
+                        && Mathf.Abs(Mathf.DeltaAngle(prev.RotZ, rotZ)) < 3f
+                        && prev.AnimStateId == anim
+                        && prev.IsAlive == alive
+                        && prev.IsUnconscious == ko)
+                    {
+                        continue;
+                    }
+
+                    var data = new NpcStateData
                     {
                         NpcId = co.strID,
                         ShipRegId = ship.strRegID,
                         LocalX = pos.x,
                         LocalY = pos.y,
-                        RotZ = co.transform.localEulerAngles.z,
-                        AnimStateId = co.GetAnimState(),
-                        IsAlive = co.bAlive,
-                        IsUnconscious = co.HasCond("Unconscious")
-                    });
+                        RotZ = rotZ,
+                        AnimStateId = anim,
+                        IsAlive = alive,
+                        IsUnconscious = ko
+                    };
+                    _lastSentNpcs[co.strID] = data;
+                    batch.Add(data);
                 }
             }
 
-            SyncedNpcCount = batch.Count;
+            SyncedNpcCount = nearbyTotal;
             if (batch.Count > 0)
             {
                 Plugin.Instance.Network.Send(PacketType.NpcBatchState, new NpcBatchStatePacket { Npcs = batch });
@@ -217,7 +222,6 @@ namespace OstranautsMultiplayer.Sync
                 var pkt = JsonConvert.DeserializeObject<NpcBatchStatePacket>(env.Payload);
                 if (pkt != null && pkt.Npcs != null)
                 {
-                    SyncedNpcCount = pkt.Npcs.Count;
                     for (int i = 0; i < pkt.Npcs.Count; i++)
                     {
                         var npc = pkt.Npcs[i];
@@ -225,6 +229,7 @@ namespace OstranautsMultiplayer.Sync
                         _hostControlledNpcIds.Add(npc.NpcId);
                         _remoteNpcTargets[npc.NpcId] = npc;
                     }
+                    SyncedNpcCount = _remoteNpcTargets.Count;
                 }
             }
         }
@@ -238,7 +243,7 @@ namespace OstranautsMultiplayer.Sync
             var target = CrewSyncManager.FindCrewById(pkt.CrewId) ?? InventorySyncManager.FindCOByIdGlobal(pkt.CrewId);
             if (target == null) return;
 
-            ApplyLifeState(target, pkt.IsAlive, pkt.IsUnconscious, pkt.Conditions);
+            ApplyLifeState(target, pkt.IsAlive, pkt.IsUnconscious);
         }
 
         private void ApplyRemoteNpcStates()
@@ -246,8 +251,12 @@ namespace OstranautsMultiplayer.Sync
             foreach (var kvp in _remoteNpcTargets)
             {
                 var state = kvp.Value;
-                var co = InventorySyncManager.FindCOByIdGlobal(state.NpcId, state.ShipRegId);
-                if (co == null) continue;
+                if (!_remoteNpcCache.TryGetValue(state.NpcId, out var co) || co == null)
+                {
+                    co = InventorySyncManager.FindCOByIdGlobal(state.NpcId, state.ShipRegId);
+                    if (co == null) continue;
+                    _remoteNpcCache[state.NpcId] = co;
+                }
 
                 // Handle ship transitions for NPCs
                 if (!string.IsNullOrEmpty(state.ShipRegId))
@@ -286,32 +295,20 @@ namespace OstranautsMultiplayer.Sync
 
                 if (co.bAlive != state.IsAlive || co.HasCond("Unconscious") != state.IsUnconscious)
                 {
-                    ApplyLifeState(co, state.IsAlive, state.IsUnconscious, null);
+                    ApplyLifeState(co, state.IsAlive, state.IsUnconscious);
                 }
             }
         }
 
-        private static void ApplyLifeState(CondOwner target, bool isAlive, bool isUnconscious, Dictionary<string, double> conditions)
+        private static void ApplyLifeState(CondOwner target, bool isAlive, bool isUnconscious)
         {
             if (target == null) return;
+            if (target.bAlive == isAlive && target.HasCond("Unconscious") == isUnconscious) return;
 
             try
             {
                 IsApplyingRemoteVitals = true;
                 InventorySyncManager.SuppressBroadcast = true;
-
-                if (conditions != null)
-                {
-                    foreach (var kv in conditions)
-                    {
-                        if (kv.Key == "IsDead" || kv.Key == "Unconscious") continue;
-                        double cur = target.GetCondAmount(kv.Key);
-                        if (Math.Abs(cur - kv.Value) > 0.05)
-                        {
-                            target.SetCondAmount(kv.Key, kv.Value, 0.0);
-                        }
-                    }
-                }
 
                 if (!isAlive && target.bAlive)
                 {
