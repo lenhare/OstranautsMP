@@ -229,11 +229,27 @@ namespace OstranautsMultiplayer.Sync
                 }
             }
 
+            if (item.ship != null) item.ship.RemoveCO(item, true);
+            item.RemoveFromCurrentHome(true);
+            if (GUIInventory.instance != null && GUIInventory.instance.IsOpen)
+            {
+                GUIInventory.instance.RemoveAndDestroy(item.strID);
+            }
+
             if (targetSlot != null)
             {
-                if (item.ship != null) item.ship.RemoveCO(item, true);
-                item.RemoveFromCurrentHome(true);
-                targetSlot.AddCO(item, true, true, true);
+                bool slotted = targetSlot.compSlots != null && targetSlot.compSlots.SlotItem(targetSlot.strName, item, true);
+                if (!slotted)
+                {
+                    var rem = targetSlot.AddCO(item, true, true, true);
+                    if (rem != null)
+                    {
+                        item.transform.SetParent(owner.transform, false);
+                        item.transform.localPosition = Vector3.zero;
+                        item.Visible = false;
+                        item.gameObject.SetActive(false);
+                    }
+                }
                 if (CrewSyncManager.IsRemoteControlled(owner))
                     owner.AICancelAll(null);
                 owner.RefreshAnim();
@@ -242,14 +258,15 @@ namespace OstranautsMultiplayer.Sync
             }
             else
             {
-                // Fallback: add directly to owner CO
-                if (item.ship != null) item.ship.RemoveCO(item, true);
-                item.RemoveFromCurrentHome(true);
+                // Fallback: hide from floor and add directly to owner CO
+                item.Visible = false;
+                item.gameObject.SetActive(false);
                 owner.AddCO(item, true, true, true);
                 if (CrewSyncManager.IsRemoteControlled(owner))
                     owner.AICancelAll(null);
                 owner.RefreshAnim();
                 LastSyncedTransfer = $"Recebeu: {pkt.ItemName} -> {owner.FriendlyName ?? owner.strName}";
+                Plugin.Log.LogInfo($"[InventorySync] {LastSyncedTransfer} (fallback owner)");
             }
         }
 
@@ -283,6 +300,10 @@ namespace OstranautsMultiplayer.Sync
                 item.RemoveFromCurrentHome(true);
                 item.Visible = false;
                 item.gameObject.SetActive(false);
+                if (GUIInventory.instance != null && GUIInventory.instance.IsOpen)
+                {
+                    GUIInventory.instance.RemoveAndDestroy(item.strID);
+                }
                 rootOwner.AddCO(item, false, true, true);
                 if (CrewSyncManager.IsRemoteControlled(rootOwner))
                     rootOwner.AICancelAll(null);

@@ -74,6 +74,57 @@ namespace OstranautsMultiplayer.Patches
     [HarmonyPatch(typeof(CrewSim), nameof(CrewSim.CycleCrew))]
     public static class CrewControlLockPatch
     {
+        public static bool IsForbiddenCrewSelection(CondOwner target)
+        {
+            if (target == null) return false;
+            if (Plugin.Instance == null || Plugin.Instance.Network == null || Plugin.Instance.CrewSync == null)
+                return false;
+
+            var net = Plugin.Instance.Network;
+            if (!net.IsConnected)
+                return false;
+
+            var sync = Plugin.Instance.CrewSync;
+
+            // Client is strictly locked to its assigned P2 crew member and cannot select any other human/crew
+            if (net.Role == Network.NetworkRole.Client && !string.IsNullOrEmpty(sync.AssignedLocalCrewId))
+            {
+                if (target.strID != sync.AssignedLocalCrewId && (target.HasCond("IsHuman") || target.IsPlayerOrCrew || target == CrewSim.coPlayer))
+                {
+                    return true;
+                }
+            }
+
+            // Host cannot select or control the Client's assigned remote crew member (P2)
+            if (net.Role == Network.NetworkRole.Host)
+            {
+                if ((!string.IsNullOrEmpty(sync.AssignedRemoteCrewId) && target.strID == sync.AssignedRemoteCrewId)
+                    || target.strID == CrewSyncManager.DefaultP2CrewId
+                    || CrewSyncManager.IsRemoteControlled(target))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static bool IsLockedLocalCrew(CondOwner target)
+        {
+            if (target == null) return false;
+            if (Plugin.Instance == null || Plugin.Instance.Network == null || Plugin.Instance.CrewSync == null)
+                return false;
+
+            var net = Plugin.Instance.Network;
+            if (!net.IsConnected)
+                return false;
+
+            var sync = Plugin.Instance.CrewSync;
+            return net.Role == Network.NetworkRole.Client
+                && !string.IsNullOrEmpty(sync.AssignedLocalCrewId)
+                && target.strID == sync.AssignedLocalCrewId;
+        }
+
         private static bool Prefix(CondOwner becomes)
         {
             if (CrewSyncManager.IsModSwitchingCrew)
@@ -86,24 +137,39 @@ namespace OstranautsMultiplayer.Patches
             if (!net.IsConnected)
                 return true;
 
-            var sync = Plugin.Instance.CrewSync;
-
-            // Client is strictly locked to its assigned P2 crew member
-            if (net.Role == Network.NetworkRole.Client && !string.IsNullOrEmpty(sync.AssignedLocalCrewId))
+            // Block Tab-cycling (becomes == null) or switching to the other player's crew member
+            if (becomes == null || IsForbiddenCrewSelection(becomes))
             {
-                if (becomes == null || becomes.strID != sync.AssignedLocalCrewId)
-                {
-                    return false;
-                }
+                return false;
             }
 
-            // Host cannot switch control to the Client's assigned remote crew member
-            if (net.Role == Network.NetworkRole.Host && !string.IsNullOrEmpty(sync.AssignedRemoteCrewId))
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Prevents clicking or box-selecting the other player's crew member in the world via CrewSim.SelectCO.
+    /// </summary>
+    [HarmonyPatch(typeof(CrewSim), "SelectCO")]
+    public static class CrewSelectCOLockPatch
+    {
+        private static bool Prefix(CondOwner co, bool bUnselect)
+        {
+            if (CrewSyncManager.IsModSwitchingCrew)
+                return true;
+
+            if (Plugin.Instance == null || Plugin.Instance.Network == null || !Plugin.Instance.Network.IsConnected)
+                return true;
+
+            if (!bUnselect && CrewControlLockPatch.IsForbiddenCrewSelection(co))
             {
-                if (becomes == null || becomes.strID == sync.AssignedRemoteCrewId)
-                {
-                    return false;
-                }
+                return false;
+            }
+
+            // Prevent Client from unselecting P2 (which would fall back GetSelectedCrew() to CrewSim.coPlayer / P1)
+            if (bUnselect && CrewControlLockPatch.IsLockedLocalCrew(co))
+            {
+                return false;
             }
 
             return true;

@@ -5,7 +5,7 @@ using OstranautsMultiplayer.Sync;
 namespace OstranautsMultiplayer.Patches
 {
     /// <summary>
-    /// Replicates equipping or slotting items (hands, helmet, EVA suit, tool slots, etc.).
+    /// Replicates equipping or slotting items (hands, helmet, EVA suit, tool slots, etc.) via Slot.AddCO.
     /// </summary>
     [HarmonyPatch(typeof(Slot), nameof(Slot.AddCO))]
     public static class SlotAddCOPatch
@@ -14,9 +14,23 @@ namespace OstranautsMultiplayer.Patches
         {
             // In Ostranauts, Slot.AddCO returns null (no remainder) on SUCCESS, and returns coAdd on FAILURE!
             if (__result != null || coAdd == null || __instance == null) return;
-            if (__instance.GetCORef(coAdd) == null) return;
             if (InventorySyncManager.IsApplyingRemoteTransfer) return;
             if (Plugin.Instance == null || Plugin.Instance.InventorySync == null) return;
+
+            // Only broadcast if coAdd was placed DIRECTLY into this slot (not delegated into a container held in this slot)
+            bool directlyInSlot = false;
+            if (__instance.aCOs != null)
+            {
+                for (int i = 0; i < __instance.aCOs.Length; i++)
+                {
+                    if (__instance.aCOs[i] == coAdd)
+                    {
+                        directlyInSlot = true;
+                        break;
+                    }
+                }
+            }
+            if (!directlyInSlot) return;
 
             var owner = __instance.GetOutermostCO();
             var rootOwner = InventorySyncManager.GetRootOwner(owner);
@@ -27,6 +41,34 @@ namespace OstranautsMultiplayer.Patches
             if (isLocalAction)
             {
                 Plugin.Instance.InventorySync.BroadcastSlotAdd(__instance, coAdd);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Replicates equipping or dragging items onto paper-doll slots (hands, armor, pockets) via Slots.SlotItem.
+    /// </summary>
+    [HarmonyPatch(typeof(Slots), nameof(Slots.SlotItem))]
+    public static class SlotsSlotItemPatch
+    {
+        private static void Postfix(Slots __instance, string strSlot, CondOwner co, bool __result)
+        {
+            if (!__result || co == null || __instance == null || string.IsNullOrEmpty(strSlot)) return;
+            if (InventorySyncManager.IsApplyingRemoteTransfer) return;
+            if (Plugin.Instance == null || Plugin.Instance.InventorySync == null) return;
+
+            var slot = __instance.GetSlot(strSlot);
+            if (slot == null) return;
+
+            var owner = slot.GetOutermostCO();
+            var rootOwner = InventorySyncManager.GetRootOwner(owner);
+            var localCrew = CrewSyncManager.GetLocalControlledCrew();
+            bool isLocalAction = (localCrew != null && (owner == localCrew || rootOwner == localCrew))
+                || (GUIInventory.instance != null && GUIInventory.instance.IsOpen);
+
+            if (isLocalAction)
+            {
+                Plugin.Instance.InventorySync.BroadcastSlotAdd(slot, co);
             }
         }
     }

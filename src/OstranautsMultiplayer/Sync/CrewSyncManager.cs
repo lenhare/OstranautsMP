@@ -445,7 +445,7 @@ namespace OstranautsMultiplayer.Sync
                 if (currentLocal == null || currentLocal.strID != AssignedLocalCrewId)
                 {
                     _reacquireTimer += Time.unscaledDeltaTime;
-                    if (_reacquireTimer >= 1.5f)
+                    if (_reacquireTimer >= 0.5f)
                     {
                         _reacquireTimer = 0f;
                         TrySwitchLocalControl(AssignedLocalCrewId);
@@ -455,6 +455,15 @@ namespace OstranautsMultiplayer.Sync
                 else
                 {
                     _reacquireTimer = 0f;
+                }
+            }
+            else if (net.Role == NetworkRole.Host && !string.IsNullOrEmpty(AssignedRemoteCrewId))
+            {
+                var currentLocal = GetLocalControlledCrew();
+                if (currentLocal != null && currentLocal.strID == AssignedRemoteCrewId && CrewSim.coPlayer != null && CrewSim.coPlayer.strID != AssignedRemoteCrewId)
+                {
+                    TrySwitchLocalControl(CrewSim.coPlayer.strID);
+                    return;
                 }
             }
 
