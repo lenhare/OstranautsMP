@@ -38,7 +38,12 @@ namespace OstranautsMultiplayer.Sync
             "STK",
             "Social",
             "Pickup",
-            "Drop"
+            "Drop",
+            "ACTInstall",
+            "ACTUninstall",
+            "ACTDeconstruct",
+            "ACTDemolish",
+            "ItmInsta"
         };
 
         public static bool ShouldIgnoreInteraction(string name)

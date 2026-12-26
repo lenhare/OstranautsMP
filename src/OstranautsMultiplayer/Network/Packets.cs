@@ -15,7 +15,9 @@ namespace OstranautsMultiplayer.Network
         SaveTransferStart = 9,
         SaveTransferChunk = 10,
         SaveTransferEnd = 11,
-        SaveLoadedReady = 12
+        SaveLoadedReady = 12,
+        WorkTaskSync = 13,
+        WorldPartSync = 14
     }
 
     [Serializable]
@@ -116,6 +118,44 @@ namespace OstranautsMultiplayer.Network
         public float LocalX { get; set; }
         public float LocalY { get; set; }
         public float LocalZ { get; set; }
+        public float RotZ { get; set; }
+    }
+
+    [Serializable]
+    public class WorkTaskSyncPacket
+    {
+        public bool IsRemove { get; set; }
+        public string Duty { get; set; }
+        public string Interaction { get; set; }
+        public string TaskName { get; set; }
+        public string TargetCoId { get; set; }
+        public string TileShipRegId { get; set; }
+        public int TileIndex { get; set; }
+        public bool IsManual { get; set; }
+    }
+
+    public enum WorldPartAction
+    {
+        SpawnPlaceholder = 1,
+        CancelPlaceholder = 2,
+        SpawnPart = 3,
+        DestroyPart = 4
+    }
+
+    [Serializable]
+    public class WorldPartSyncPacket
+    {
+        public WorldPartAction Action { get; set; }
+        public string PartId { get; set; }
+        public string TemplateName { get; set; }
+        public string ActionCoName { get; set; }
+        public string InstallInteraction { get; set; }
+        public string ShipRegId { get; set; }
+        public float LocalX { get; set; }
+        public float LocalY { get; set; }
+        public float LocalZ { get; set; }
+        public float RotZ { get; set; }
+        public bool UpdateTiles { get; set; }
     }
 
     [Serializable]

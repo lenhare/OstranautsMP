@@ -50,6 +50,7 @@ namespace OstranautsMultiplayer.Tests
             RunTest("SaveSync: LoadManager reflection targets exist in Assembly-CSharp", TestSaveSyncTargets);
             RunTest("InteractionSync: Filters internal/encounter/system interactions", TestInteractionFiltering);
             RunTest("InventorySync: Filters body parts/wounds but allows real items", TestInventoryFilters);
+            RunTest("ConstructionSync: WorkManager, Placeholder, and Ship APIs exist", TestConstructionTargets);
             RunTest("Localization: Defaults to EN and switches cleanly to PT", TestLocalization);
             RunTest("Network: TCP length-prefixed packet round-trip for all PacketTypes", TestTcpPacketRoundTrip);
 
@@ -231,7 +232,8 @@ namespace OstranautsMultiplayer.Tests
                 "MSPortalOpenStart",
                 "MSPortalCloseStart",
                 "TogglePower",
-                "UseConsole"
+                "UseConsole",
+                "ACTRepair"
             };
 
             foreach (var name in mustAllow)
@@ -239,6 +241,11 @@ namespace OstranautsMultiplayer.Tests
                 Assert(!InteractionSyncManager.ShouldIgnoreInteraction(name),
                     $"Expected '{name}' to be ALLOWED by InteractionSyncManager");
             }
+
+            Assert(InteractionSyncManager.ShouldIgnoreInteraction("ACTInstallWall"),
+                "ACTInstallWall must be ignored by InteractionSyncManager (handled authoritatively by ConstructionSyncManager)");
+            Assert(InteractionSyncManager.ShouldIgnoreInteraction("ACTUninstallWall"),
+                "ACTUninstallWall must be ignored by InteractionSyncManager (handled authoritatively by ConstructionSyncManager)");
         }
 
         private static void TestInventoryFilters()
@@ -257,6 +264,33 @@ namespace OstranautsMultiplayer.Tests
             var slotsCoUs = typeof(Slots).GetField("coUs", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
             Assert(slotsCoUs != null && slotsCoUs.FieldType == typeof(CondOwner),
                 "Slots.coUs field must exist on Assembly-CSharp Slots type for accurate slot owner resolution");
+        }
+
+        private static void TestConstructionTargets()
+        {
+            var wm = typeof(WorkManager);
+            Assert(wm.GetMethod("AddTask", new[] { typeof(Task2), typeof(int) }) != null, "WorkManager.AddTask(Task2, int) missing");
+            Assert(wm.GetMethod("RemoveTask", new[] { typeof(Task2) }) != null, "WorkManager.RemoveTask(Task2) missing");
+            Assert(wm.GetMethod("RemoveTask", new[] { typeof(string) }) != null, "WorkManager.RemoveTask(string) missing");
+            Assert(wm.GetMethod("GetTask", new[] { typeof(string), typeof(string) }) != null, "WorkManager.GetTask missing");
+
+            var ph = typeof(Placeholder);
+            Assert(ph.GetField("strInstalledCO") != null, "Placeholder.strInstalledCO missing");
+            Assert(ph.GetField("strActionCO") != null, "Placeholder.strActionCO missing");
+            Assert(ph.GetField("strInstallIA") != null, "Placeholder.strInstallIA missing");
+            Assert(ph.GetMethod("Cancel", new[] { typeof(CondOwner) }) != null, "Placeholder.Cancel missing");
+
+            var dh = typeof(DataHandler);
+            Assert(dh.GetMethod("GetCOPlaceholder", new[] { typeof(CondOwner), typeof(CondOwner), typeof(string) }) != null,
+                "DataHandler.GetCOPlaceholder missing");
+
+            var ship = typeof(Ship);
+            Assert(ship.GetMethod("AddCO", new[] { typeof(CondOwner), typeof(bool) }) != null, "Ship.AddCO(CondOwner, bool) missing");
+            Assert(ship.GetMethod("RemoveCO", new[] { typeof(CondOwner), typeof(bool) }) != null, "Ship.RemoveCO missing");
+            Assert(ship.GetMethod("UpdatePower", Type.EmptyTypes) != null, "Ship.UpdatePower missing");
+
+            var itemType = typeof(Item);
+            Assert(itemType.GetProperty("fLastRotation") != null, "Item.fLastRotation property missing");
         }
 
         private static void TestLocalization()
@@ -287,7 +321,9 @@ namespace OstranautsMultiplayer.Tests
                     MakeEnv(PacketType.CrewTransformState, new CrewTransformStatePacket { CrewId = "Hao Wu", ShipRegId = "OKLG", LocalX = 3.1f, LocalY = 4.2f, RotZ = 90f, AnimStateId = 2 }),
                     MakeEnv(PacketType.TimeState, new TimeStatePacket { IsPaused = true, TimeScale = 4f }),
                     MakeEnv(PacketType.InteractionOrder, new InteractionOrderPacket { ActorCrewId = "Hao Wu", TargetId = "door-1", InteractionName = "MSPortalOpenStart", IsInsert = true }),
-                    MakeEnv(PacketType.ItemTransfer, new ItemTransferPacket { Action = ItemTransferAction.SlotAdd, ItemId = "helmet-1", ItemName = "EVA Helmet", TargetOwnerId = "MP_Player2", SlotName = "Head", ShipRegId = "OKLG" }),
+                    MakeEnv(PacketType.ItemTransfer, new ItemTransferPacket { Action = ItemTransferAction.DropToFloor, ItemId = "crate-1", ItemName = "Smart Crate", TargetOwnerId = "MP_Player2", ShipRegId = "OKLG", LocalX = 4f, LocalY = 5f, RotZ = 90f }),
+                    MakeEnv(PacketType.WorkTaskSync, new WorkTaskSyncPacket { IsRemove = false, Duty = "Construct", Interaction = "ACTInstallWall", TaskName = "Install Wall", TargetCoId = "ph-1", TileShipRegId = "OKLG", TileIndex = 42, IsManual = true }),
+                    MakeEnv(PacketType.WorldPartSync, new WorldPartSyncPacket { Action = WorldPartAction.SpawnPart, PartId = "wall-1", TemplateName = "ItmWall01", ShipRegId = "OKLG", LocalX = 2f, LocalY = 3f, RotZ = 180f, UpdateTiles = true }),
                     MakeEnv(PacketType.SaveTransferStart, new SaveTransferStartPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024, TotalChunks = 1, SaveInfoJson = "[]" }),
                     MakeEnv(PacketType.SaveTransferChunk, new SaveTransferChunkPacket { ChunkIndex = 0, DataBase64 = Convert.ToBase64String(new byte[] { 1, 2, 3, 4 }) }),
                     MakeEnv(PacketType.SaveTransferEnd, new SaveTransferEndPacket { SaveName = "OstranautsMP_ClientSync", TotalBytes = 1024 }),

@@ -263,6 +263,15 @@ namespace OstranautsMultiplayer.UI
                 GUILayout.Label($"{ModText.T("Last item", "Último item")}: {Plugin.Instance.InventorySync.LastSyncedTransfer}");
             }
 
+            if (Plugin.Instance.ConstructionSync != null)
+            {
+                Plugin.Instance.ConstructionSync.Enabled = GUILayout.Toggle(
+                    Plugin.Instance.ConstructionSync.Enabled,
+                    ModText.T("Sync Construction / Salvage", "Sincronizar Construção / Desmontagem")
+                );
+                GUILayout.Label($"{ModText.T("Last build", "Última obra")}: {Plugin.Instance.ConstructionSync.LastSyncedEvent}");
+            }
+
             var activeLocal = CrewSyncManager.GetLocalControlledCrew();
             if (activeLocal != null)
             {

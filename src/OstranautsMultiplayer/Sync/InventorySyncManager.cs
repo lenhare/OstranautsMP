@@ -164,6 +164,11 @@ namespace OstranautsMultiplayer.Sync
             if (IsIgnoredItemOrContainer(item)) return;
 
             var pos = item.transform.localPosition;
+            float rotZ = item.transform.localEulerAngles.z;
+            if (Mathf.Approximately(rotZ, 0f) && item.Item != null && !Mathf.Approximately(item.Item.fLastRotation, 0f))
+            {
+                rotZ = item.Item.fLastRotation;
+            }
             var pkt = new ItemTransferPacket
             {
                 Action = ItemTransferAction.DropToFloor,
@@ -174,7 +179,8 @@ namespace OstranautsMultiplayer.Sync
                 ShipRegId = item.ship != null ? item.ship.strRegID : (dropper.ship != null ? dropper.ship.strRegID : string.Empty),
                 LocalX = pos.x,
                 LocalY = pos.y,
-                LocalZ = pos.z
+                LocalZ = pos.z,
+                RotZ = rotZ
             };
 
             SendTransfer(pkt, $"Soltou {pkt.ItemName} no chão");
@@ -389,17 +395,26 @@ namespace OstranautsMultiplayer.Sync
             item.Visible = true;
 
             var localPos = new Vector3(pkt.LocalX, pkt.LocalY, pkt.LocalZ);
+            if (item.Item != null)
+            {
+                item.Item.fLastRotation = pkt.RotZ;
+            }
+            var targetEuler = new Vector3(0f, 0f, pkt.RotZ);
+
             if (targetShip != null && targetShip.ShipCO != null)
             {
                 item.transform.SetParent(targetShip.ShipCO.transform, false);
                 item.transform.localPosition = localPos;
+                item.transform.localEulerAngles = targetEuler;
                 targetShip.AddCO(item, false);
-                // Re-apply exact localPosition in case AddCO nudged it
+                // Re-apply exact localPosition & rotation in case AddCO nudged them
                 item.transform.localPosition = localPos;
+                item.transform.localEulerAngles = targetEuler;
             }
             else
             {
                 item.transform.localPosition = localPos;
+                item.transform.localEulerAngles = targetEuler;
             }
 
             item.Visible = true;
